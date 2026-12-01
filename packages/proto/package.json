@@ -1,0 +1,20 @@
+{
+  "name": "@repo/proto",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./calls/v1/events": "./gen/ts/calls/v1/events_pb.js"
+  },
+  "scripts": {
+    "generate": "buf generate",
+    "lint": "buf lint"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.17.0"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "1.75.0",
+    "@bufbuild/protoc-gen-es": "2.17.0"
+  }
+}
