@@ -1,0 +1,118 @@
+syntax = "proto3";
+
+package calls.v1;
+
+import "google/protobuf/timestamp.proto";
+
+message CallEvent {
+  string id = 1;
+  string call_id = 2;
+  google.protobuf.Timestamp occurred_at = 3;
+
+  oneof event {
+    CallStarted call_started = 10;
+    CallAnswered call_answered = 11;
+    CallEnded call_ended = 12;
+    CallFailed call_failed = 24;
+    ParticipantJoined participant_joined = 13;
+    ParticipantLeft participant_left = 14;
+    DtmfSent dtmf_sent = 15;
+    DtmfReceived dtmf_received = 16;
+    AgentStarted agent_started = 17;
+    AgentEnded agent_ended = 18;
+    AgentFailed agent_failed = 19;
+    AgentInterrupted agent_interrupted = 20;
+    AgentSaid agent_said = 21;
+    AgentHeard agent_heard = 22;
+    ToolCalled tool_called = 23;
+  }
+}
+
+message CallStarted {
+  Direction direction = 1;
+  string from = 2;
+  string to = 3;
+}
+
+message CallAnswered {
+  string sip_call_id = 1;
+}
+
+message CallEnded {
+  EndedBy ended_by = 1;
+}
+
+message CallFailed {
+  string code = 1;
+  string message = 2;
+}
+
+message ParticipantJoined {
+  string participant_id = 1;
+  ParticipantKind kind = 2;
+}
+
+message ParticipantLeft {
+  string participant_id = 1;
+}
+
+message DtmfSent {
+  string digits = 1;
+}
+
+message DtmfReceived {
+  string digits = 1;
+}
+
+message AgentStarted {
+  Provider provider = 1;
+  string provider_agent_id = 2;
+  string provider_session_id = 3;
+}
+
+message AgentEnded {}
+
+message AgentFailed {
+  string code = 1;
+  string message = 2;
+}
+
+message AgentInterrupted {}
+
+message AgentSaid {
+  string text = 1;
+}
+
+message AgentHeard {
+  string text = 1;
+}
+
+message ToolCalled {
+  string name = 1;
+  string arguments = 2;
+  ParticipantKind participant_kind = 3;
+}
+
+enum Direction {
+  DIRECTION_UNSPECIFIED = 0;
+  DIRECTION_INBOUND = 1;
+  DIRECTION_OUTBOUND = 2;
+}
+
+enum EndedBy {
+  ENDED_BY_UNSPECIFIED = 0;
+  ENDED_BY_AGENT = 1;
+  ENDED_BY_SIP = 2;
+  ENDED_BY_PLATFORM = 3;
+}
+
+enum ParticipantKind {
+  PARTICIPANT_KIND_UNSPECIFIED = 0;
+  PARTICIPANT_KIND_AGENT = 1;
+  PARTICIPANT_KIND_SIP = 2;
+}
+
+enum Provider {
+  PROVIDER_UNSPECIFIED = 0;
+  PROVIDER_CARTESIA = 1;
+}
