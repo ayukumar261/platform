@@ -52,9 +52,8 @@ func Setup(ctx context.Context, sipClient *lksdk.SIPClient, kamailioAddress stri
 //
 // The trunk is found by its name, such as "outbound-telnyx". Its calls go to
 // Kamailio with the carrier's name in the X-Carrier header, which tells
-// Kamailio where to send them. When LiveKit already has the trunk, its address
-// and numbers are replaced with the wanted ones, so a change reaches a
-// deployment that already has trunks.
+// Kamailio where to send them. An existing trunk gets kamailioAddress and
+// phoneNumber too.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out

@@ -23,21 +23,19 @@ const (
 // in its own room.
 //
 // The steps are:
-//  1. Find the inbound trunk, or create it if it is missing, and give it
-//     phoneNumber.
-//  2. Find the dispatch rule, or create it if it is missing.
+//  1. Find inbound trunk, or create it if missing, and give it phoneNumber.
+//  2. Find dispatch rule, or create it if missing.
 //
 // The order matters because the dispatch rule refers to the trunk by its ID.
 //
-// Setup is safe to call on every startup: it creates the records that are
-// missing and keeps the trunk's numbers in line with phoneNumber.
+// Setup is safe to call on every startup.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out
 //   - sipClient: the client used to talk to the LiveKit SIP API
 //
 // Returns:
-//   - nil when both records are in line with this build, whether found or created
+//   - nil when both records exist and the trunk has phoneNumber
 //   - an error if LiveKit cannot be reached or rejects a request
 func Setup(ctx context.Context, sipClient *lksdk.SIPClient) error {
 	// Find or create the trunk that accepts our calls
@@ -59,9 +57,7 @@ func Setup(ctx context.Context, sipClient *lksdk.SIPClient) error {
 //
 // The trunk is recognised by its name, "inbound". LiveKit refuses to create a
 // trunk that would accept calls from anyone to any number, so ours is limited
-// to calls dialled to phoneNumber. When LiveKit already has the trunk, its
-// numbers are replaced with phoneNumber, so a number change reaches a
-// deployment that already has trunks.
+// to calls dialled to phoneNumber. An existing trunk gets phoneNumber too.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out
