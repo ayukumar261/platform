@@ -2,11 +2,11 @@ package inbound
 
 import (
 	// Standard Library
-	"log/slog"
 	"net/http"
 	"strings"
 
 	// Internal
+	"bridge/internal/httperror"
 	"bridge/internal/telephony"
 
 	// LiveKit
@@ -18,23 +18,22 @@ import (
 // Webhook handles LiveKit's webhooks, and calls answer for each phone call
 // that the dispatch rule places in a room.
 //
+// answer must return quickly, because LiveKit waits for the response.
+// httperror.Handler sends and logs every rejection, with the reason that the
+// signature check failed.
+//
 // Parameters:
 //   - keys: the LiveKit API keys that sign the webhooks
-//   - answer: starts answering one call; it must return quickly, because
-//     LiveKit waits for the response
+//   - answer: starts answering one call in the background
 //
 // Returns:
 //   - a handler that rejects webhooks without a valid signature
 func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest)) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return httperror.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		// Check that LiveKit signed the event
 		event, err := webhook.ReceiveWebhookEvent(r, keys)
 		if err != nil {
-			// A rejected webhook leaves its call unanswered, so record which
-			// delivery LiveKit sent and why this bridge refused it
-			slog.Error("Rejected LiveKit webhook", "error", err, "remote", r.RemoteAddr)
-			http.Error(w, "invalid webhook", http.StatusUnauthorized)
-			return
+			return httperror.Unauthorized("invalid_webhook", "Sign the webhook with this bridge's LiveKit API key.").WithCause(err)
 		}
 
 		// Answer a phone that joins one of our rooms
@@ -45,5 +44,6 @@ func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest)) http.
 			strings.HasPrefix(room, roomPrefix) {
 			answer(telephony.InboundRequest{RoomName: room, ParticipantIdentity: participant.GetIdentity()})
 		}
+		return nil
 	})
 }

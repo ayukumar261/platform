@@ -156,9 +156,9 @@ func TestWebhookLogsRejectedSignature(t *testing.T) {
 		t.Fatalf("answered an unsigned webhook: %+v", answered)
 	}
 
-	// The rejection must name the delivery and the reason
+	// Check that the log names the reason and the sender
 	line := logs.String()
-	for _, want := range []string{"Rejected LiveKit webhook", "error=", "remote=192.0.2.1"} {
+	for _, want := range []string{"level=WARN", `msg="Request rejected"`, "path=/livekit/webhook", "code=invalid_webhook", "error=", "remote=192.0.2.1"} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("expected %q in the log line, got %q", want, line)
 		}
