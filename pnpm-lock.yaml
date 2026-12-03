@@ -20,6 +20,12 @@ importers:
 
   apps/api:
     dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@repo/proto':
+        specifier: workspace:*
+        version: link:../../packages/proto
       express:
         specifier: 5.3.0
         version: 5.3.0(supports-color@7.2.0)
@@ -49,7 +55,11 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
-  apps/bridge: {}
+  apps/bridge:
+    dependencies:
+      '@repo/proto':
+        specifier: workspace:*
+        version: link:../../packages/proto
 
   packages/eslint-config:
     devDependencies:

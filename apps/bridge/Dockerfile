@@ -8,15 +8,17 @@ RUN apt-get update \
  && apt-get install --yes --no-install-recommends libopus-dev libopusfile-dev libsoxr-dev pkg-config \
  && rm -rf /var/lib/apt/lists/*
 
-# Set working directory
-WORKDIR /src
+# Preserve repository layout to resolve Protobuf module
+WORKDIR /src/apps/bridge
 
 # Download modules before copying sources so they stay cached
-COPY go.* ./
+COPY apps/bridge/go.* ./
+COPY packages/proto/go.* /src/packages/proto/
 RUN go mod download
 
 # Build a binary that links the audio libraries
-COPY . .
+COPY packages/proto /src/packages/proto
+COPY apps/bridge ./
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/bridge .
 
 # Begin a runner stage from the same Debian release as the builder

@@ -11,6 +11,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc* ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/eslint-config/package.json packages/eslint-config/package.json
+COPY packages/proto/package.json packages/proto/package.json
 COPY packages/typescript-config/package.json packages/typescript-config/package.json
 
 # Install all workspace dependencies

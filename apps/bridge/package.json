@@ -8,5 +8,8 @@
     "lint": "go vet ./...",
     "test": "go test ./...",
     "format": "gofmt -w ."
+  },
+  "dependencies": {
+    "@repo/proto": "workspace:*"
   }
 }

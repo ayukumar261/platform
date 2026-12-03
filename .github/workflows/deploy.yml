@@ -48,7 +48,8 @@ jobs:
       - name: Push Go bridge image
         uses: docker/build-push-action@v7
         with:
-          context: apps/bridge
+          context: .
+          file: apps/bridge/Dockerfile
           push: true
           tags: |
             ghcr.io/ayukumar261/platform-bridge:latest

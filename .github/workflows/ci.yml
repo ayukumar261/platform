@@ -6,6 +6,7 @@ on:
     paths:
       - "apps/api/**"
       - "apps/bridge/**"
+      - "packages/proto/**"
       - ".github/workflows/ci.yml"
 
 concurrency:
