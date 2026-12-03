@@ -17,6 +17,9 @@ import { createCall } from "./handlers/calls/http.ts";
 import { NotFoundError } from "./lib/errors/index.ts";
 import { errorHandler } from "./lib/errors/handler.ts";
 
+// Logs
+import { log } from "./lib/logs/index.ts";
+
 export interface Configuration {
   port: number;
   bridgeURL: string;
@@ -26,23 +29,44 @@ export interface Configuration {
 
 function main(): void {
   // Read the settings before accepting requests
-  const configuration = loadConfiguration();
+  let configuration: Configuration;
+  try {
+    configuration = loadConfiguration();
+  } catch (error) {
+    fatal("Load configuration failed", error);
+  }
   const database = createDatabase(configuration.databaseURL);
 
   const app = createApp(configuration, database);
 
-  // Start the HTTP server
-  const server = app.listen(configuration.port, () => {
-    console.info(`API listening on port ${configuration.port}`);
+  // Start the HTTP server, which reports a port in use to this callback
+  const server = app.listen(configuration.port, (error) => {
+    if (error) fatal("Listen for HTTP requests failed", error);
+    log.info("Listening for HTTP requests", { port: configuration.port });
   });
 
   // Let active requests finish, then close the database connections
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
-      server.close(() => void database.destroy());
+      server.close(() => {
+        void database.destroy().then(() => log.info("API stopped"));
+      });
       setTimeout(() => server.closeAllConnections(), 5000).unref();
     });
   }
+}
+
+/**
+ * fatal logs why the API cannot keep running, then exits with status 1.
+ *
+ * @param message - What failed, such as "Load configuration failed".
+ * @param error - Why it failed; its message must not hold request data.
+ */
+function fatal(message: string, error: unknown): never {
+  log.error(message, {
+    error: error instanceof Error ? error.message : String(error),
+  });
+  process.exit(1);
 }
 
 /**
