@@ -55,6 +55,24 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		request.Trunk.SipTrunkId = testTrunkID
 		f.trunks = append(f.trunks, request.Trunk)
 		response = request.Trunk
+	case "UpdateSIPInboundTrunk":
+		request := &livekit.UpdateSIPInboundTrunkRequest{}
+		if err := proto.Unmarshal(body, request); err != nil {
+			f.t.Error(err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		index := slices.IndexFunc(f.trunks, func(trunk *livekit.SIPInboundTrunkInfo) bool {
+			return trunk.SipTrunkId == request.SipTrunkId
+		})
+		if index < 0 {
+			http.NotFound(w, r)
+			return
+		}
+		if numbers := request.GetUpdate().GetNumbers(); numbers != nil {
+			f.trunks[index].Numbers = numbers.Set
+		}
+		response = f.trunks[index]
 	case "ListSIPDispatchRule":
 		response = &livekit.ListSIPDispatchRuleResponse{Items: f.dispatchRules}
 	case "CreateSIPDispatchRule":
@@ -88,7 +106,11 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Returns:
 //   - the trunk that Setup creates, as LiveKit lists it
 func existingTrunks() []*livekit.SIPInboundTrunkInfo {
-	return []*livekit.SIPInboundTrunkInfo{{SipTrunkId: testTrunkID, Name: trunkName}}
+	return []*livekit.SIPInboundTrunkInfo{{
+		SipTrunkId: testTrunkID,
+		Name:       trunkName,
+		Numbers:    []string{phoneNumber},
+	}}
 }
 
 // setup runs Setup against fake.
@@ -147,6 +169,28 @@ func TestSetupKeepsExistingTrunkAndDispatchRule(t *testing.T) {
 	expected := []string{"ListSIPInboundTrunk", "ListSIPDispatchRule"}
 	if !slices.Equal(fake.calls, expected) {
 		t.Errorf("expected calls %v, got %v", expected, fake.calls)
+	}
+}
+
+func TestSetupReplacesOldTrunkNumber(t *testing.T) {
+	fake := &fakeLiveKit{
+		trunks: []*livekit.SIPInboundTrunkInfo{{
+			SipTrunkId: testTrunkID,
+			Name:       trunkName,
+			Numbers:    []string{"+17627013110"},
+		}},
+		dispatchRules: []*livekit.SIPDispatchRuleInfo{{Name: dispatchRuleName}},
+	}
+	if err := setup(t, fake); err != nil {
+		t.Fatal(err)
+	}
+
+	expected := []string{"ListSIPInboundTrunk", "UpdateSIPInboundTrunk", "ListSIPDispatchRule"}
+	if !slices.Equal(fake.calls, expected) {
+		t.Errorf("expected calls %v, got %v", expected, fake.calls)
+	}
+	if !slices.Equal(fake.trunks[0].Numbers, []string{phoneNumber}) {
+		t.Errorf("expected number %q, got %v", phoneNumber, fake.trunks[0].Numbers)
 	}
 }
 
