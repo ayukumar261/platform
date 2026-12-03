@@ -1,6 +1,7 @@
 package inbound
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -26,6 +27,9 @@ func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest)) http.
 		// Check that LiveKit signed the event
 		event, err := webhook.ReceiveWebhookEvent(r, keys)
 		if err != nil {
+			// A rejected webhook leaves its call unanswered, so record which
+			// delivery LiveKit sent and why this bridge refused it
+			slog.Error("Rejected LiveKit webhook", "error", err, "remote", r.RemoteAddr)
 			http.Error(w, "invalid webhook", http.StatusUnauthorized)
 			return
 		}

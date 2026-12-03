@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"bridge/internal/telephony"
@@ -118,5 +120,42 @@ func TestWebhookRejectsWrongSignature(t *testing.T) {
 	}
 	if len(answered) != 0 {
 		t.Fatalf("expected no answer, got %+v", answered)
+	}
+}
+
+// captureLogs collects the default logger's output for one test.
+//
+// Parameters:
+//   - t: restores the earlier logger when the test ends
+//
+// Returns:
+//   - the buffer that receives the log lines
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &logs
+}
+
+func TestWebhookLogsRejectedSignature(t *testing.T) {
+	logs := captureLogs(t)
+
+	// Sign with a secret that the bridge does not hold
+	status, answered := sendWebhook(t, phoneJoined("call-test"), "other-secret")
+	if status != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", status)
+	}
+	if len(answered) != 0 {
+		t.Fatalf("answered an unsigned webhook: %+v", answered)
+	}
+
+	// The rejection must name the delivery and the reason
+	line := logs.String()
+	for _, want := range []string{"Rejected LiveKit webhook", "error=", "remote=192.0.2.1"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("expected %q in the log line, got %q", want, line)
+		}
 	}
 }

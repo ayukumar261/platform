@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -221,5 +222,48 @@ func TestHandlerWithoutTokenFailsClosed(t *testing.T) {
 	handler.Shutdown()
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("unexpected status %d", response.Code)
+	}
+}
+
+// captureLogs collects the default logger's output for one test.
+//
+// Parameters:
+//   - t: restores the earlier logger when the test ends
+//
+// Returns:
+//   - the buffer that receives the log lines
+func captureLogs(t *testing.T) *strings.Builder {
+	t.Helper()
+	var logs strings.Builder
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &logs
+}
+
+func TestHandlerLogsRejectedRequestWithoutTheNumber(t *testing.T) {
+	logs := captureLogs(t)
+	handler := NewHandler(t.Context(), "test-bridge-token", func(context.Context, Request) error {
+		t.Error("a rejected request started a call")
+		return nil
+	})
+	request := callRequest(callBody)
+	request.Header.Set("Authorization", "Bearer wrong")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	handler.Shutdown()
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", response.Code)
+	}
+
+	// The refusal must name its reason and caller, and must not record the number
+	line := logs.String()
+	for _, want := range []string{"Rejected call request", "status=401", "code=unauthorized", "remote=192.0.2.1"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("expected %q in the log line, got %q", want, line)
+		}
+	}
+	if strings.Contains(line, "+15551234567") {
+		t.Fatalf("the log line records the destination number: %q", line)
 	}
 }

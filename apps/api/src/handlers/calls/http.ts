@@ -77,6 +77,13 @@ export function createCall(bridge: Bridge, database: Database): RequestHandler {
       provider: agent.provider,
       providerAgentId: agent.providerAgentId,
     });
+    // Record which agent the call connects, so that a report about a wrong
+    // agent or a call that never arrived can be matched to the bridge's logs
+    console.info("Call accepted", {
+      callId: call.callId,
+      agentId: request.agentId,
+      provider: agent.provider,
+    });
     res.status(202).json(call);
   };
 }

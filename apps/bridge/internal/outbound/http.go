@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"regexp"
@@ -63,7 +63,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Accept only call creation requests
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Use POST to request a call.")
+		writeError(w, r, http.StatusMethodNotAllowed, "method_not_allowed", "Use POST to request a call.")
 		return
 	}
 
@@ -71,13 +71,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Fields(r.Header.Get("Authorization"))
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Provide a valid bearer token.")
+		writeError(w, r, http.StatusUnauthorized, "unauthorized", "Provide a valid bearer token.")
 		return
 	}
 	supplied := sha256.Sum256([]byte(parts[1]))
 	if !h.enabled || subtle.ConstantTimeCompare(supplied[:], h.token[:]) != 1 {
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Provide a valid bearer token.")
+		writeError(w, r, http.StatusUnauthorized, "unauthorized", "Provide a valid bearer token.")
 		return
 	}
 
@@ -88,7 +88,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil || mediaType != "application/json" ||
 		(charset != "" && !strings.EqualFold(charset, "utf-8")) ||
 		(encoding != "" && !strings.EqualFold(encoding, "identity")) {
-		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send uncompressed JSON encoded as UTF-8.")
+		writeError(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send uncompressed JSON encoded as UTF-8.")
 		return
 	}
 
@@ -114,22 +114,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "Keep the request body within 4 KB.")
+			writeError(w, r, http.StatusRequestEntityTooLarge, "payload_too_large", "Keep the request body within 4 KB.")
 		} else {
-			writeError(w, http.StatusBadRequest, "invalid_request", "Provide one JSON object containing only to, provider, and providerAgentId.")
+			writeError(w, r, http.StatusBadRequest, "invalid_request", "Provide one JSON object containing only to, provider, and providerAgentId.")
 		}
 		return
 	}
 
 	// Check the destination before starting any work
 	if !phonePattern.MatchString(body.To) {
-		writeError(w, http.StatusBadRequest, "invalid_phone_number", "Provide to in international format, such as +15551234567.")
+		writeError(w, r, http.StatusBadRequest, "invalid_phone_number", "Provide to in international format, such as +15551234567.")
 		return
 	}
 
 	// Require the agent that talks on the call
 	if strings.TrimSpace(body.Provider) == "" || strings.TrimSpace(body.ProviderAgentID) == "" {
-		writeError(w, http.StatusBadRequest, "invalid_agent", "Provide provider and providerAgentId.")
+		writeError(w, r, http.StatusBadRequest, "invalid_agent", "Provide provider and providerAgentId.")
 		return
 	}
 
@@ -138,16 +138,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	if h.closing || h.running.Err() != nil {
 		h.mu.Unlock()
-		writeError(w, http.StatusServiceUnavailable, "bridge_unavailable", "The bridge is stopping.")
+		writeError(w, r, http.StatusServiceUnavailable, "bridge_unavailable", "The bridge is stopping.")
 		return
 	}
 	h.calls.Go(func() {
-		log.Printf("Starting outbound call %s", request.CallID)
+		// Report the call with the agent it connects, so that a failed call can
+		// be traced to its agent without a database lookup
+		fields := []any{"call_id", request.CallID, "provider", request.Provider, "provider_agent_id", request.ProviderAgentID}
+		slog.Info("Starting outbound call", fields...)
 		if err := h.dial(h.running, request); err != nil {
-			log.Printf("Outbound call %s failed: %v", request.CallID, err)
+			slog.Error("Outbound call failed", append(fields, "error", err)...)
 			return
 		}
-		log.Printf("Outbound call %s ended", request.CallID)
+		slog.Info("Outbound call ended", fields...)
 	})
 	h.mu.Unlock()
 
@@ -168,10 +171,14 @@ func (h *Handler) Shutdown() {
 //
 // Parameters:
 //   - w: receives the response
+//   - r: the rejected request, logged so that the caller's failure can be traced
 //   - status: the HTTP status code
 //   - code: the machine-readable error code
 //   - message: the message for the caller
-func writeError(w http.ResponseWriter, status int, code, message string) {
+func writeError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	// The caller only receives the envelope, so record why this request was
+	// refused and who sent it
+	slog.Error("Rejected call request", "status", status, "code", code, "remote", r.RemoteAddr)
 	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
 }
 

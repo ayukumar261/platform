@@ -173,9 +173,13 @@ test("unexpected errors receive a generic 500 without leaking their details", as
     error: { code: "internal_error", message: "An unexpected error occurred." },
   });
   assert.equal(logs.mock.callCount(), 1);
-  assert.ok(
-    !JSON.stringify(logs.mock.calls[0]?.arguments).includes("private-secret"),
-  );
+  const logged = JSON.stringify(logs.mock.calls[0]?.arguments);
+  assert.ok(!logged.includes("private-secret"));
+
+  // The log must name the failing route without recording the message
+  assert.ok(logged.includes('"path":"/call"'));
+  assert.ok(logged.includes('"method":"POST"'));
+  assert.ok(logged.includes('"name":"Error"'));
 });
 
 test("configuration uses the explicitly configured port", () => {
@@ -271,4 +275,53 @@ test("configuration rejects malformed ports, URLs, and tokens", () => {
     }).databaseURL,
     "postgresql://postgres:postgres@postgres:5432/postgres",
   );
+});
+
+test("a call we could not confirm names the transport failure under it", async (t) => {
+  const logs = t.mock.method(console, "error", () => {});
+  const { database } = fakeDatabase([STORED_AGENT]);
+  const url = await listen(
+    t,
+    createApp(
+      loadConfiguration({
+        ...TEST_ENVIRONMENT,
+        BRIDGE_URL: "http://127.0.0.1:65534",
+      }),
+      database,
+    ),
+  );
+  const response = await postCall(
+    url,
+    JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
+  );
+  assert.equal(response.status, 503);
+
+  // The cause tells a refused connection from a timeout
+  const logged = JSON.stringify(logs.mock.calls[0]?.arguments);
+  assert.ok(logged.includes("bridge_unavailable"));
+  assert.ok(logged.includes('"name":"TypeError"'));
+  assert.ok(logged.includes('"code":"ECONNREFUSED"'));
+});
+
+test("an accepted call records its agent and call ID without the number", async (t) => {
+  const logs = t.mock.method(console, "info", () => {});
+  const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
+  const { database } = fakeDatabase([STORED_AGENT]);
+  const url = await listen(
+    t,
+    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
+  );
+  const response = await postCall(
+    url,
+    JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
+  );
+  assert.equal(response.status, 202);
+
+  // The record ties the accepted call to its agent, and holds no number
+  const logged = JSON.stringify(logs.mock.calls[0]?.arguments);
+  assert.ok(logged.includes("Call accepted"));
+  assert.ok(logged.includes(TEST_CALL_ID));
+  assert.ok(logged.includes(AGENT_ID));
+  assert.ok(logged.includes("cartesia"));
+  assert.ok(!logged.includes(ALLOWED_PHONE_NUMBER));
 });
