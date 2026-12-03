@@ -4,8 +4,9 @@ import (
 	// Standard Library
 	"bufio"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -283,7 +284,7 @@ func TestMainServesWebhooksUntilStopped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	command := bridgeMainCommand(ctx, t)
-	logs, err := command.StderrPipe()
+	logs, err := command.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,21 +293,23 @@ func TestMainServesWebhooksUntilStopped(t *testing.T) {
 	}
 	lines := bufio.NewScanner(logs)
 	var output strings.Builder
-	var address string
-	for address == "" && lines.Scan() {
+	var port int
+	for port == 0 && lines.Scan() {
 		output.WriteString(lines.Text() + "\n")
-		_, address, _ = strings.Cut(lines.Text(), "Listening for HTTP requests on ")
+		var entry struct {
+			Message string `json:"msg"`
+			Port    int    `json:"port"`
+		}
+		if json.Unmarshal(lines.Bytes(), &entry) == nil && entry.Message == "Listening for HTTP requests" {
+			port = entry.Port
+		}
 	}
-	if address == "" {
+	if port == 0 {
 		t.Fatalf("the bridge did not start listening: %s", output.String())
 	}
 
 	// Check that the webhook rejects unsigned requests
-	_, port, err := net.SplitHostPort(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response, err := http.Post("http://127.0.0.1:"+port+"/livekit/webhook", "application/webhook+json", strings.NewReader("{}"))
+	response, err := http.Post(fmt.Sprintf("http://127.0.0.1:%d/livekit/webhook", port), "application/webhook+json", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,13 +319,23 @@ func TestMainServesWebhooksUntilStopped(t *testing.T) {
 	}
 
 	// Check that private outbound requests also require authentication
-	response, err = http.Post("http://127.0.0.1:"+port+"/call", "application/json", strings.NewReader(`{"to":"+15551234567"}`))
+	response, err = http.Post(fmt.Sprintf("http://127.0.0.1:%d/call", port), "application/json", strings.NewReader(`{"to":"+15551234567"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	response.Body.Close()
 	if response.StatusCode != http.StatusUnauthorized {
 		t.Errorf("expected status 401 for an unsigned call request, got %d", response.StatusCode)
+	}
+
+	// Check that unknown paths get the JSON error envelope
+	response, err = http.Get(fmt.Sprintf("http://127.0.0.1:%d/missing", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound || response.Header.Get("Content-Type") != "application/json" {
+		t.Errorf("expected a JSON 404 for an unknown path, got %d %q", response.StatusCode, response.Header.Get("Content-Type"))
 	}
 
 	// Stop the bridge the way Docker does

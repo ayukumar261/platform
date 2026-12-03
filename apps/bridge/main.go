@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -19,7 +19,9 @@ import (
 	"bridge/internal/agents/providers/cartesia"
 	"bridge/internal/bridge"
 	"bridge/internal/clients"
+	"bridge/internal/httperror"
 	"bridge/internal/inbound"
+	"bridge/internal/logs"
 	"bridge/internal/outbound"
 	"bridge/internal/telephony"
 	"bridge/internal/telephony/livekit"
@@ -43,10 +45,13 @@ type Configuration struct {
 }
 
 func main() {
+	// Write every log line as JSON, in the same format as the API
+	logs.Setup(os.Stdout)
+
 	// Read the settings from the environment
 	configuration, err := loadConfiguration("../../.env")
 	if err != nil {
-		log.Fatal(err)
+		fatal("Load configuration failed", err)
 	}
 
 	// Create the client that talks to LiveKit
@@ -61,9 +66,9 @@ func main() {
 	err = inbound.Setup(ctx, sipClient)
 	cancel()
 	if err != nil {
-		log.Fatalf("LiveKit inbound setup failed: %v", err)
+		fatal("LiveKit inbound setup failed", err)
 	}
-	log.Print("LiveKit inbound setup succeeded")
+	slog.Info("LiveKit inbound setup succeeded")
 
 	// Prepare LiveKit for outbound calls
 	kamailioAddress := net.JoinHostPort(configuration.KamailioHost, configuration.KamailioPort)
@@ -71,9 +76,9 @@ func main() {
 	trunkIDs, err := outbound.Setup(ctx, sipClient, kamailioAddress)
 	cancel()
 	if err != nil {
-		log.Fatalf("LiveKit outbound setup failed: %v", err)
+		fatal("LiveKit outbound setup failed", err)
 	}
-	log.Print("LiveKit outbound setup succeeded")
+	slog.Info("LiveKit outbound setup succeeded")
 
 	// Connect calls to the Cartesia agents
 	bridge := bridge.New(
@@ -90,25 +95,35 @@ func main() {
 	var answering sync.WaitGroup
 	answer := func(request telephony.InboundRequest) {
 		answering.Go(func() {
-			log.Printf("Answering the call in room %s", request.RoomName)
+			logger := slog.With("direction", telephony.Inbound, "room", request.RoomName)
+			logger.Info("Call started")
 			if err := bridge.Answer(running, request); err != nil {
-				log.Printf("The call in room %s failed: %v", request.RoomName, err)
+				logger.Error("Call failed", "error", err)
 				return
 			}
-			log.Printf("The call in room %s ended", request.RoomName)
+			logger.Info("Call ended")
 		})
 	}
 
-	// Start accepted outbound calls with the bridge's lifetime
-	outgoing := outbound.NewHandler(running, configuration.BridgeAPIToken, func(ctx context.Context, request outbound.Request) error {
-		return bridge.Dial(ctx, "twilio", request)
+	// Place each accepted outbound call, which the handler runs in the background
+	outgoing := outbound.NewHandler(running, configuration.BridgeAPIToken, func(ctx context.Context, request outbound.Request) {
+		logger := slog.With("direction", telephony.Outbound, "call_id", request.CallID, "provider", request.Provider, "provider_agent_id", request.ProviderAgentID)
+		logger.Info("Call started")
+		if err := bridge.Dial(ctx, "twilio", request); err != nil {
+			logger.Error("Call failed", "error", err)
+			return
+		}
+		logger.Info("Call ended")
 	})
 
-	// Listen for inbound webhooks and outbound requests
+	// Listen for inbound webhooks and outbound requests, and reject other paths
 	keys := auth.NewSimpleKeyProvider(configuration.LiveKitAPIKey, configuration.LiveKitAPISecret)
 	routes := http.NewServeMux()
 	routes.Handle("POST /livekit/webhook", inbound.Webhook(keys, answer))
 	routes.Handle("POST /call", outgoing)
+	routes.Handle("/", httperror.Handler(func(http.ResponseWriter, *http.Request) error {
+		return httperror.NotFound("not_found", "The requested endpoint does not exist.")
+	}))
 	server := &http.Server{
 		Handler:           routes,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -118,14 +133,14 @@ func main() {
 	}
 	listener, err := net.Listen("tcp", net.JoinHostPort("", configuration.BridgePort))
 	if err != nil {
-		log.Fatalf("Listen for HTTP requests failed: %v", err)
+		fatal("Listen for HTTP requests failed", err)
 	}
 	go func() {
 		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("Serve HTTP requests failed: %v", err)
+			fatal("Serve HTTP requests failed", err)
 		}
 	}()
-	log.Printf("Listening for HTTP requests on %s", listener.Addr())
+	slog.Info("Listening for HTTP requests", "port", listener.Addr().(*net.TCPAddr).Port)
 
 	// Wait for the stop signal, then let calls in progress hang up
 	<-running.Done()
@@ -136,7 +151,17 @@ func main() {
 	cancel()
 	outgoing.Shutdown()
 	answering.Wait()
-	log.Print("Bridge stopped")
+	slog.Info("Bridge stopped")
+}
+
+// fatal logs why the bridge cannot keep running, then exits with status 1.
+//
+// Parameters:
+//   - message: what failed, such as "LiveKit inbound setup failed"
+//   - err: why it failed
+func fatal(message string, err error) {
+	slog.Error(message, "error", err)
+	os.Exit(1)
 }
 
 // loadConfiguration reads the bridge's settings from the environment.
@@ -185,7 +210,7 @@ func loadConfiguration(environmentFile string) (Configuration, error) {
 
 	// Report all missing variables at once
 	if len(invalid) > 0 {
-		return Configuration{}, fmt.Errorf("required environment variables are invalid: %s", strings.Join(invalid, ", "))
+		return Configuration{}, fmt.Errorf("invalid environment variables: %s", strings.Join(invalid, ", "))
 	}
 
 	return configuration, nil
