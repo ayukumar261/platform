@@ -1,6 +1,7 @@
 package cartesia
 
 import (
+	// Standard Library
 	"context"
 	"fmt"
 	"net/http"
@@ -8,8 +9,10 @@ import (
 	"sync"
 	"time"
 
+	// Internal
 	"bridge/internal/agents"
 
+	// Gorilla WebSocket
 	"github.com/gorilla/websocket"
 )
 

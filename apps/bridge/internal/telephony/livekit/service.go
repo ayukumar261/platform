@@ -1,17 +1,24 @@
 package livekit
 
 import (
+	// Standard Library
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	// Internal
 	"bridge/internal/telephony"
 
+	// UUID
 	"github.com/google/uuid"
+
+	// LiveKit
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+
+	// Twirp
 	"github.com/twitchtv/twirp"
 )
 

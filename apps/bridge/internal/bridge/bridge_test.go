@@ -1,10 +1,12 @@
 package bridge
 
 import (
+	// Standard Library
 	"context"
 	"errors"
 	"testing"
 
+	// Internal
 	"bridge/internal/agents"
 	"bridge/internal/outbound"
 	"bridge/internal/relay"

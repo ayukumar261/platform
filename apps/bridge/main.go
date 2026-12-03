@@ -1,6 +1,7 @@
 package main
 
 import (
+	// Standard Library
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	// Internal
 	"bridge/internal/agents/providers/cartesia"
 	"bridge/internal/bridge"
 	"bridge/internal/clients"
@@ -22,7 +24,10 @@ import (
 	"bridge/internal/telephony"
 	"bridge/internal/telephony/livekit"
 
+	// GoDotEnv
 	"github.com/joho/godotenv"
+
+	// LiveKit
 	"github.com/livekit/protocol/auth"
 )
 
