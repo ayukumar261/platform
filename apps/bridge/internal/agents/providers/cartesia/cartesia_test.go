@@ -91,7 +91,7 @@ func start(t *testing.T, provider *Provider) agents.Session {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		// t.Context() is already cancelled while cleanup runs
+		// Close with a new context, because t.Context() is cancelled during cleanup
 		if err := session.Close(context.Background()); err != nil {
 			t.Error(err)
 		}

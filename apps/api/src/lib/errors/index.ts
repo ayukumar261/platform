@@ -1,9 +1,7 @@
 export interface ErrorDetails {
   code: string;
   message: string;
-  /** Values that name the failing request in the error log; never sent to the caller. */
   context?: Record<string, string | number>;
-  /** The failure underneath this one, kept so that the error log can name its cause. */
   cause?: unknown;
 }
 

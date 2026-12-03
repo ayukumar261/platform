@@ -140,7 +140,7 @@ test("connection failures become a service-unavailable error", async (t) => {
 });
 
 test("a transport failure keeps the reason it failed", async () => {
-  // Port 65534 has no listener, so the connection is refused
+  // Use port 65534, which has no listener, so the connection is refused
   await assert.rejects(
     new BridgeClient(
       "http://127.0.0.1:65534",
