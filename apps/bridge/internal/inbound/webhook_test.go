@@ -1,6 +1,7 @@
 package inbound
 
 import (
+	// Standard Library
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
@@ -10,11 +11,15 @@ import (
 	"strings"
 	"testing"
 
+	// Internal
 	"bridge/internal/telephony"
 
+	// LiveKit
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/webhook"
+
+	// Protobuf
 	"google.golang.org/protobuf/encoding/protojson"
 )
 

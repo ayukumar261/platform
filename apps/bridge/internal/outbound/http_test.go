@@ -1,6 +1,7 @@
 package outbound
 
 import (
+	// Standard Library
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	// UUID
 	"github.com/google/uuid"
 )
 

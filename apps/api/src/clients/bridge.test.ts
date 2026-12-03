@@ -1,11 +1,16 @@
+// Node.js
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, type RequestListener } from "node:http";
 import { test, type TestContext } from "node:test";
+
+// Errors
 import {
   BadGatewayError,
   ServiceUnavailableError,
 } from "../lib/errors/index.ts";
+
+// Clients
 import { BridgeClient } from "./bridge.ts";
 
 // Constants

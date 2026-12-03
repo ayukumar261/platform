@@ -1,7 +1,10 @@
+// Node.js
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, type RequestListener } from "node:http";
 import { test, type TestContext } from "node:test";
+
+// Kysely
 import {
   CamelCasePlugin,
   type CompiledQuery,
@@ -12,9 +15,15 @@ import {
   PostgresQueryCompiler,
   type QueryResult,
 } from "kysely";
+
+// Clients
 import type { Database } from "./clients/database.ts";
 import type { DB } from "./clients/database.types.ts";
+
+// App
 import { createApp, loadConfiguration } from "./index.ts";
+
+// Errors
 import { ForbiddenError } from "./lib/errors/index.ts";
 
 // Constants

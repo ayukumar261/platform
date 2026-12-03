@@ -1,6 +1,7 @@
 package outbound
 
 import (
+	// Standard Library
 	"io"
 	"maps"
 	"net/http"
@@ -9,8 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	// LiveKit
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+
+	// Protobuf
 	"google.golang.org/protobuf/proto"
 )
 

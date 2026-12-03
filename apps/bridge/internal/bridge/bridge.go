@@ -2,11 +2,13 @@
 package bridge
 
 import (
+	// Standard Library
 	"context"
 	"errors"
 	"fmt"
 	"time"
 
+	// Internal
 	"bridge/internal/agents"
 	"bridge/internal/outbound"
 	"bridge/internal/relay"
