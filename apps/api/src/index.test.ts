@@ -118,6 +118,18 @@ function postCall(
   });
 }
 
+/**
+ * captureLogs records the API's log lines for one test instead of printing them.
+ *
+ * @param t - The test that restores console.log when it ends.
+ * @returns A function that returns each log line so far, parsed from JSON.
+ */
+function captureLogs(t: TestContext): () => Record<string, unknown>[] {
+  const print = t.mock.method(console, "log", () => {});
+  return () =>
+    print.mock.calls.map((call) => JSON.parse(String(call.arguments[0])));
+}
+
 test("health probes need no token and unknown routes return JSON", async (t) => {
   const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
   const { database } = fakeDatabase([STORED_AGENT]);
@@ -162,8 +174,34 @@ test("named errors expose only their safe fields", async (t) => {
   });
 });
 
+test("a rejected request is logged as a warning without its body", async (t) => {
+  const logs = captureLogs(t);
+  const { database } = fakeDatabase([STORED_AGENT]);
+  const url = await listen(
+    t,
+    createApp(loadConfiguration(TEST_ENVIRONMENT), database, {
+      async createCall() {
+        throw new Error("The bridge must not be called");
+      },
+    }),
+  );
+  const response = await postCall(
+    url,
+    JSON.stringify({ to: "+15551234567", agentId: AGENT_ID }),
+  );
+  assert.equal(response.status, 403);
+
+  const [entry] = logs();
+  assert.equal(entry?.level, "WARN");
+  assert.equal(entry?.msg, "Request rejected");
+  assert.equal(entry?.path, "/call");
+  assert.equal(entry?.status, 403);
+  assert.equal(entry?.code, "destination_not_allowed");
+  assert.ok(!JSON.stringify(logs()).includes("+15551234567"));
+});
+
 test("unexpected errors receive a generic 500 without leaking their details", async (t) => {
-  const logs = t.mock.method(console, "error", () => {});
+  const logs = captureLogs(t);
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
@@ -181,14 +219,16 @@ test("unexpected errors receive a generic 500 without leaking their details", as
   assert.deepEqual(await response.json(), {
     error: { code: "internal_error", message: "An unexpected error occurred." },
   });
-  assert.equal(logs.mock.callCount(), 1);
-  const logged = JSON.stringify(logs.mock.calls[0]?.arguments);
-  assert.ok(!logged.includes("private-secret"));
+  assert.equal(logs().length, 1);
+  assert.ok(!JSON.stringify(logs()).includes("private-secret"));
 
-  // The log must name the failing route without recording the message
-  assert.ok(logged.includes('"path":"/call"'));
-  assert.ok(logged.includes('"method":"POST"'));
-  assert.ok(logged.includes('"name":"Error"'));
+  // Check that the log names the failing route and the error class
+  const [entry] = logs();
+  assert.equal(entry?.level, "ERROR");
+  assert.equal(entry?.msg, "Request failed");
+  assert.equal(entry?.method, "POST");
+  assert.equal(entry?.path, "/call");
+  assert.equal(entry?.error, "Error");
 });
 
 test("configuration uses the explicitly configured port", () => {
@@ -287,7 +327,7 @@ test("configuration rejects malformed ports, URLs, and tokens", () => {
 });
 
 test("a call we could not confirm names the transport failure under it", async (t) => {
-  const logs = t.mock.method(console, "error", () => {});
+  const logs = captureLogs(t);
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
@@ -305,15 +345,16 @@ test("a call we could not confirm names the transport failure under it", async (
   );
   assert.equal(response.status, 503);
 
-  // The cause tells a refused connection from a timeout
-  const logged = JSON.stringify(logs.mock.calls[0]?.arguments);
-  assert.ok(logged.includes("bridge_unavailable"));
+  // Check that the cause tells a refused connection from a timeout
+  const [entry] = logs();
+  assert.equal(entry?.code, "bridge_unavailable");
+  const logged = JSON.stringify(entry?.causes);
   assert.ok(logged.includes('"name":"TypeError"'));
   assert.ok(logged.includes('"code":"ECONNREFUSED"'));
 });
 
 test("an accepted call records its agent and call ID without the number", async (t) => {
-  const logs = t.mock.method(console, "info", () => {});
+  const logs = captureLogs(t);
   const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
@@ -326,11 +367,12 @@ test("an accepted call records its agent and call ID without the number", async 
   );
   assert.equal(response.status, 202);
 
-  // The record ties the accepted call to its agent, and holds no number
-  const logged = JSON.stringify(logs.mock.calls[0]?.arguments);
-  assert.ok(logged.includes("Call accepted"));
-  assert.ok(logged.includes(TEST_CALL_ID));
-  assert.ok(logged.includes(AGENT_ID));
-  assert.ok(logged.includes("cartesia"));
-  assert.ok(!logged.includes(ALLOWED_PHONE_NUMBER));
+  // Check that the log ties the call to its agent without the number
+  const [entry] = logs();
+  assert.equal(entry?.msg, "Call accepted");
+  assert.equal(entry?.call_id, TEST_CALL_ID);
+  assert.equal(entry?.agent_id, AGENT_ID);
+  assert.equal(entry?.provider, "cartesia");
+  assert.equal(entry?.provider_agent_id, "agent_123");
+  assert.ok(!JSON.stringify(logs()).includes(ALLOWED_PHONE_NUMBER));
 });

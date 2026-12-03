@@ -7,6 +7,9 @@ import { Pool } from "pg";
 // Clients
 import type { DB } from "./database.types.ts";
 
+// Logs
+import { log } from "../lib/logs/index.ts";
+
 export type Database = Kysely<DB>;
 
 /**
@@ -27,7 +30,8 @@ export function createDatabase(url: string): Database {
 
   // Log idle connection failures instead of crashing the process
   pool.on("error", (error) => {
-    console.error("Idle database connection failed", {
+    log.error("Idle database connection failed", {
+      error: error.name,
       code: "code" in error ? error.code : undefined,
     });
   });
