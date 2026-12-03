@@ -116,11 +116,11 @@ func main() {
 		logger.Info("Call ended")
 	})
 
-	// Listen for inbound webhooks and outbound requests, and reject other paths
+	// Route every method to each endpoint, which rejects the wrong ones itself
 	keys := auth.NewSimpleKeyProvider(configuration.LiveKitAPIKey, configuration.LiveKitAPISecret)
 	routes := http.NewServeMux()
-	routes.Handle("POST /livekit/webhook", inbound.Webhook(keys, answer))
-	routes.Handle("POST /call", outgoing)
+	routes.Handle("/livekit/webhook", inbound.Webhook(keys, answer))
+	routes.Handle("/call", outgoing)
 	routes.Handle("/", httperror.Handler(func(http.ResponseWriter, *http.Request) error {
 		return httperror.NotFound("not_found", "The requested endpoint does not exist.")
 	}))

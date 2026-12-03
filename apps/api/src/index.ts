@@ -14,7 +14,7 @@ import { createAgent } from "./handlers/agents/http.ts";
 import { createCall } from "./handlers/calls/http.ts";
 
 // Errors
-import { NotFoundError } from "./lib/errors/index.ts";
+import { MethodNotAllowedError, NotFoundError } from "./lib/errors/index.ts";
 import { errorHandler } from "./lib/errors/handler.ts";
 
 // Logs
@@ -184,6 +184,15 @@ export function createApp(
     express.json({ limit: "4kb", inflate: false }),
     createAgent(database),
   );
+
+  // Reject other methods on the endpoints above
+  app.all(["/call", "/agents"], (_req, res) => {
+    res.set("Allow", "POST");
+    throw new MethodNotAllowedError({
+      code: "method_not_allowed",
+      message: "Use POST for this endpoint.",
+    });
+  });
 
   // Report unmatched routes using the same error format
   app.use((_req, _res) => {

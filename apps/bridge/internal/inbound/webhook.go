@@ -27,9 +27,15 @@ import (
 //   - answer: starts answering one call in the background
 //
 // Returns:
-//   - a handler that rejects webhooks without a valid signature
+//   - a handler that rejects other methods and webhooks without a valid signature
 func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest)) http.Handler {
 	return httperror.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		// Accept only webhook deliveries
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			return httperror.MethodNotAllowed("method_not_allowed", "Use POST to deliver a webhook.")
+		}
+
 		// Check that LiveKit signed the event
 		event, err := webhook.ReceiveWebhookEvent(r, keys)
 		if err != nil {

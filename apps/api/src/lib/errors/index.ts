@@ -43,6 +43,12 @@ export class NotFoundError extends HttpError {
   }
 }
 
+export class MethodNotAllowedError extends HttpError {
+  constructor(details: ErrorDetails) {
+    super(405, details);
+  }
+}
+
 export class ConflictError extends HttpError {
   constructor(details: ErrorDetails) {
     super(409, details);

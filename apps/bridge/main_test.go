@@ -328,6 +328,18 @@ func TestMainServesWebhooksUntilStopped(t *testing.T) {
 		t.Errorf("expected status 401 for an unsigned call request, got %d", response.StatusCode)
 	}
 
+	// Check that the wrong method gets HTTP 405 on both endpoints
+	for _, path := range []string{"/livekit/webhook", "/call"} {
+		response, err = http.Get(fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusMethodNotAllowed || response.Header.Get("Allow") != http.MethodPost {
+			t.Errorf("expected 405 with Allow: POST for GET %s, got %d", path, response.StatusCode)
+		}
+	}
+
 	// Check that unknown paths get the JSON error envelope
 	response, err = http.Get(fmt.Sprintf("http://127.0.0.1:%d/missing", port))
 	if err != nil {

@@ -174,6 +174,29 @@ test("named errors expose only their safe fields", async (t) => {
   });
 });
 
+test("the wrong method on a known endpoint gets 405 with Allow", async (t) => {
+  const { database } = fakeDatabase([STORED_AGENT]);
+  const url = await listen(
+    t,
+    createApp(loadConfiguration(TEST_ENVIRONMENT), database, {
+      async createCall() {
+        throw new Error("The bridge must not be called");
+      },
+    }),
+  );
+  for (const path of ["/call", "/agents"]) {
+    const response = await fetch(`${url}${path}`);
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get("allow"), "POST");
+    assert.deepEqual(await response.json(), {
+      error: {
+        code: "method_not_allowed",
+        message: "Use POST for this endpoint.",
+      },
+    });
+  }
+});
+
 test("a rejected request is logged as a warning without its body", async (t) => {
   const logs = captureLogs(t);
   const { database } = fakeDatabase([STORED_AGENT]);

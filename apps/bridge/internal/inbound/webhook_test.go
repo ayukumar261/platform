@@ -128,6 +128,18 @@ func TestWebhookRejectsWrongSignature(t *testing.T) {
 	}
 }
 
+func TestWebhookRejectsOtherMethods(t *testing.T) {
+	handler := Webhook(auth.NewSimpleKeyProvider(testAPIKey, testAPISecret), func(request telephony.InboundRequest) {
+		t.Errorf("answered a GET request: %+v", request)
+	})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/livekit/webhook", nil))
+
+	if response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != http.MethodPost {
+		t.Fatalf("expected 405 with Allow: POST, got %d %v", response.Code, response.Header())
+	}
+}
+
 // captureLogs collects the default logger's output for one test.
 //
 // Parameters:
