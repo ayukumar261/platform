@@ -1,17 +1,21 @@
 export interface ErrorDetails {
   code: string;
   message: string;
+  context?: Record<string, string | number>;
+  cause?: unknown;
 }
 
 export abstract class HttpError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly context: Record<string, string | number>;
 
   protected constructor(status: number, details: ErrorDetails) {
-    super(details.message);
+    super(details.message, { cause: details.cause });
     this.name = new.target.name;
     this.status = status;
     this.code = details.code;
+    this.context = details.context ?? {};
   }
 }
 
@@ -36,6 +40,12 @@ export class ForbiddenError extends HttpError {
 export class NotFoundError extends HttpError {
   constructor(details: ErrorDetails) {
     super(404, details);
+  }
+}
+
+export class MethodNotAllowedError extends HttpError {
+  constructor(details: ErrorDetails) {
+    super(405, details);
   }
 }
 

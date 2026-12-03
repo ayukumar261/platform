@@ -138,3 +138,19 @@ test("connection failures become a service-unavailable error", async (t) => {
     ServiceUnavailableError,
   );
 });
+
+test("a transport failure keeps the reason it failed", async () => {
+  // Use port 65534, which has no listener, so the connection is refused
+  await assert.rejects(
+    new BridgeClient(
+      "http://127.0.0.1:65534",
+      BRIDGE_API_TOKEN,
+      1000,
+    ).createCall(REQUEST),
+    (error: unknown) => {
+      assert.ok(error instanceof ServiceUnavailableError);
+      assert.ok(error.cause instanceof Error);
+      return true;
+    },
+  );
+});

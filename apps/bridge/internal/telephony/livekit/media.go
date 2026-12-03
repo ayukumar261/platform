@@ -48,7 +48,9 @@ type connection struct {
 //
 // Parameters:
 //   - ctx: stops joining early if it is cancelled or times out
-//   - url, apiKey, apiSecret: the LiveKit server and its credentials
+//   - url: the LiveKit server
+//   - apiKey: the LiveKit API key
+//   - apiSecret: the LiveKit API secret
 //   - roomName: the room that carries the call
 //   - phoneIdentity: the phone participant, who may join after the agent
 //

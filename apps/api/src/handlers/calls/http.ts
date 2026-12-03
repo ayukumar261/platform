@@ -15,6 +15,9 @@ import {
 // Handlers
 import { parseCreateCallRequest } from "./schema.ts";
 
+// Logs
+import { log } from "../../lib/logs/index.ts";
+
 // Constants
 // TODO: Delete when Corbyn AI is live
 const ALLOWED_PHONE_NUMBER = "+19452412002";
@@ -33,7 +36,7 @@ const ALLOWED_PHONE_NUMBER = "+19452412002";
  *
  * Acceptance means the bridge scheduled the work in memory. It does not mean
  * the phone answered, and pending work does not survive a bridge restart.
- * Later dialing failures appear in the bridge logs under the same call ID.
+ * The "Call accepted" log and the bridge's later call logs share one call_id.
  *
  * @param bridge - The client that sends requests to the Go bridge.
  * @param database - The PostgreSQL database that stores agents.
@@ -83,6 +86,12 @@ export function createCall(bridge: Bridge, database: Database): RequestHandler {
       to: request.to,
       provider: agent.provider,
       providerAgentId: agent.providerAgentId,
+    });
+    log.info("Call accepted", {
+      call_id: call.callId,
+      agent_id: request.agentId,
+      provider: agent.provider,
+      provider_agent_id: agent.providerAgentId,
     });
     res.status(202).json(call);
   };

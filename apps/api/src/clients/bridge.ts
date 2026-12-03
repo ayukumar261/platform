@@ -49,11 +49,13 @@ export class BridgeClient implements Bridge {
         redirect: "error",
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-    } catch {
+    } catch (error) {
+      // Keep the transport failure, which tells a timeout from a refused connection
       throw new ServiceUnavailableError({
         code: "bridge_unavailable",
         message:
           "Could not confirm call acceptance. The call may already have started.",
+        cause: error,
       });
     }
 
@@ -69,6 +71,7 @@ export class BridgeClient implements Bridge {
       throw new BadGatewayError({
         code: "invalid_bridge_response",
         message: "The bridge could not accept the call request.",
+        context: { bridge_status: response.status },
       });
     }
 

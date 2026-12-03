@@ -1,4 +1,3 @@
-// Package bridge connects inbound and outbound phone calls to agents.
 package bridge
 
 import (

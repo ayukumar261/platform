@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"mime"
 	"net/http"
 	"regexp"
 	"strings"
 	"sync"
+
+	// Internal
+	"bridge/internal/httperror"
 
 	// UUID
 	"github.com/google/uuid"
@@ -33,7 +35,7 @@ type Handler struct {
 	running context.Context
 	token   [32]byte
 	enabled bool
-	dial    func(context.Context, Request) error
+	dial    func(context.Context, Request)
 	mu      sync.Mutex
 	closing bool
 	calls   sync.WaitGroup
@@ -48,7 +50,7 @@ type Handler struct {
 //
 // Returns:
 //   - a handler whose accepted calls outlive the HTTP requests that started them
-func NewHandler(running context.Context, token string, dial func(context.Context, Request) error) *Handler {
+func NewHandler(running context.Context, token string, dial func(context.Context, Request)) *Handler {
 	return &Handler{running: running, token: sha256.Sum256([]byte(token)), enabled: token != "", dial: dial}
 }
 
@@ -57,30 +59,41 @@ func NewHandler(running context.Context, token string, dial func(context.Context
 // Acceptance means that work was scheduled in this process, not that the phone
 // answered. A process restart loses this work. Each POST starts a new call;
 // callers must not automatically retry a request after an ambiguous timeout.
+// httperror.Handler sends and logs every rejection.
 //
 // Parameters:
 //   - w: receives HTTP 202 with the call ID, or an error envelope
 //   - r: an authenticated POST /call request
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	httperror.Handler(h.accept).ServeHTTP(w, r)
+}
+
+// accept validates a request, starts its call, and replies with HTTP 202.
+//
+// Parameters:
+//   - w: receives HTTP 202 with the call ID once the call is scheduled
+//   - r: the POST /call request to check
+//
+// Returns:
+//   - nil once the call is scheduled and the reply is written
+//   - an *httperror.Error naming why the request was rejected
+func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 	// Accept only call creation requests
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Use POST to request a call.")
-		return
+		return httperror.MethodNotAllowed("method_not_allowed", "Use POST to request a call.")
 	}
 
 	// Authenticate before reading the body
 	parts := strings.Fields(r.Header.Get("Authorization"))
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Provide a valid bearer token.")
-		return
+		return httperror.Unauthorized("unauthorized", "Provide a valid bearer token.")
 	}
 	supplied := sha256.Sum256([]byte(parts[1]))
 	if !h.enabled || subtle.ConstantTimeCompare(supplied[:], h.token[:]) != 1 {
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		writeError(w, http.StatusUnauthorized, "unauthorized", "Provide a valid bearer token.")
-		return
+		return httperror.Unauthorized("unauthorized", "Provide a valid bearer token.")
 	}
 
 	// Require an uncompressed JSON body
@@ -90,8 +103,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil || mediaType != "application/json" ||
 		(charset != "" && !strings.EqualFold(charset, "utf-8")) ||
 		(encoding != "" && !strings.EqualFold(encoding, "identity")) {
-		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send uncompressed JSON encoded as UTF-8.")
-		return
+		return httperror.UnsupportedMediaType("unsupported_media_type", "Send uncompressed JSON encoded as UTF-8.")
 	}
 
 	// Decode one small request without accepting unknown fields
@@ -116,23 +128,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "Keep the request body within 4 KB.")
-		} else {
-			writeError(w, http.StatusBadRequest, "invalid_request", "Provide one JSON object containing only to, provider, and providerAgentId.")
+			return httperror.PayloadTooLarge("payload_too_large", "Keep the request body within 4 KB.")
 		}
-		return
+		return httperror.BadRequest("invalid_request", "Provide one JSON object containing only to, provider, and providerAgentId.")
 	}
 
 	// Check the destination before starting any work
 	if !phonePattern.MatchString(body.To) {
-		writeError(w, http.StatusBadRequest, "invalid_phone_number", "Provide to in international format, such as +15551234567.")
-		return
+		return httperror.BadRequest("invalid_phone_number", "Provide to in international format, such as +15551234567.")
 	}
 
 	// Require the agent that talks on the call
 	if strings.TrimSpace(body.Provider) == "" || strings.TrimSpace(body.ProviderAgentID) == "" {
-		writeError(w, http.StatusBadRequest, "invalid_agent", "Provide provider and providerAgentId.")
-		return
+		return httperror.BadRequest("invalid_agent", "Provide provider and providerAgentId.")
 	}
 
 	// Register the call before replying or allowing shutdown to wait
@@ -140,21 +148,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	if h.closing || h.running.Err() != nil {
 		h.mu.Unlock()
-		writeError(w, http.StatusServiceUnavailable, "bridge_unavailable", "The bridge is stopping.")
-		return
+		return httperror.ServiceUnavailable("bridge_unavailable", "The bridge is stopping.")
 	}
-	h.calls.Go(func() {
-		log.Printf("Starting outbound call %s", request.CallID)
-		if err := h.dial(h.running, request); err != nil {
-			log.Printf("Outbound call %s failed: %v", request.CallID, err)
-			return
-		}
-		log.Printf("Outbound call %s ended", request.CallID)
-	})
+	h.calls.Go(func() { h.dial(h.running, request) })
 	h.mu.Unlock()
 
 	// Return the ID used in the room name and bridge logs
 	writeJSON(w, http.StatusAccepted, map[string]string{"callId": request.CallID})
+	return nil
 }
 
 // Shutdown stops accepting calls and waits for accepted calls to finish.
@@ -164,17 +165,6 @@ func (h *Handler) Shutdown() {
 	h.closing = true
 	h.mu.Unlock()
 	h.calls.Wait()
-}
-
-// writeError sends the same error envelope used by the Express API.
-//
-// Parameters:
-//   - w: receives the response
-//   - status: the HTTP status code
-//   - code: the machine-readable error code
-//   - message: the message for the caller
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
 }
 
 // writeJSON sets the status and content type before encoding the response.

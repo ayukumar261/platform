@@ -4,7 +4,7 @@ import (
 	// Standard Library
 	"context"
 	"encoding/json"
-	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -38,12 +38,11 @@ func TestHandlerAcceptsCallAndKeepsItAfterRequestEnds(t *testing.T) {
 	started := make(chan Request, 1)
 	dialContext := make(chan context.Context, 1)
 	ended := make(chan struct{})
-	handler := NewHandler(running, "test-bridge-token", func(ctx context.Context, request Request) error {
+	handler := NewHandler(running, "test-bridge-token", func(ctx context.Context, request Request) {
 		started <- request
 		dialContext <- ctx
 		<-ctx.Done()
 		close(ended)
-		return ctx.Err()
 	})
 	t.Cleanup(func() { stop(); handler.Shutdown() })
 
@@ -136,9 +135,8 @@ func TestHandlerRejectsRequestsBeforeDialing(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var called bool
-			handler := NewHandler(t.Context(), "test-bridge-token", func(context.Context, Request) error {
+			handler := NewHandler(t.Context(), "test-bridge-token", func(context.Context, Request) {
 				called = true
-				return nil
 			})
 			request := callRequest(test.body)
 			if test.header != "" {
@@ -172,9 +170,8 @@ func TestHandlerRejectsWorkAfterShutdownOrCancellation(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var called bool
-			handler := NewHandler(ctx, "test-bridge-token", func(context.Context, Request) error {
+			handler := NewHandler(ctx, "test-bridge-token", func(context.Context, Request) {
 				called = true
-				return nil
 			})
 			if state == "shutdown" {
 				handler.Shutdown()
@@ -191,14 +188,13 @@ func TestHandlerRejectsWorkAfterShutdownOrCancellation(t *testing.T) {
 	}
 }
 
-func TestHandlerReleasesFailedCallsAndAssignsDistinctIDs(t *testing.T) {
+func TestHandlerAssignsDistinctIDs(t *testing.T) {
 	var mu sync.Mutex
 	var ids []string
-	handler := NewHandler(t.Context(), "test-bridge-token", func(_ context.Context, request Request) error {
+	handler := NewHandler(t.Context(), "test-bridge-token", func(_ context.Context, request Request) {
 		mu.Lock()
 		ids = append(ids, request.CallID)
 		mu.Unlock()
-		return errors.New("dial failed")
 	})
 	for range 2 {
 		response := httptest.NewRecorder()
@@ -214,14 +210,55 @@ func TestHandlerReleasesFailedCallsAndAssignsDistinctIDs(t *testing.T) {
 }
 
 func TestHandlerWithoutTokenFailsClosed(t *testing.T) {
-	handler := NewHandler(t.Context(), "", func(context.Context, Request) error {
+	handler := NewHandler(t.Context(), "", func(context.Context, Request) {
 		t.Error("handler without a configured token started a call")
-		return nil
 	})
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, callRequest(callBody))
 	handler.Shutdown()
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("unexpected status %d", response.Code)
+	}
+}
+
+// captureLogs collects the default logger's output for one test.
+//
+// Parameters:
+//   - t: restores the earlier logger when the test ends
+//
+// Returns:
+//   - the buffer that receives the log lines
+func captureLogs(t *testing.T) *strings.Builder {
+	t.Helper()
+	var logs strings.Builder
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &logs
+}
+
+func TestHandlerLogsRejectedRequestWithoutTheNumber(t *testing.T) {
+	logs := captureLogs(t)
+	handler := NewHandler(t.Context(), "test-bridge-token", func(context.Context, Request) {
+		t.Error("a rejected request started a call")
+	})
+	request := callRequest(callBody)
+	request.Header.Set("Authorization", "Bearer wrong")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	handler.Shutdown()
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", response.Code)
+	}
+
+	// Check that the log names the reason and the sender, but not the number
+	line := logs.String()
+	for _, want := range []string{"level=WARN", `msg="Request rejected"`, "path=/call", "status=401", "code=unauthorized", "remote=192.0.2.1"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("expected %q in the log line, got %q", want, line)
+		}
+	}
+	if strings.Contains(line, "+15551234567") {
+		t.Fatalf("the log line records the destination number: %q", line)
 	}
 }
