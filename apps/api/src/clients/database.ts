@@ -1,5 +1,10 @@
+// Kysely
 import { CamelCasePlugin, Kysely, PostgresDialect } from "kysely";
+
+// PostgreSQL
 import { Pool } from "pg";
+
+// Clients
 import type { DB } from "./database.types.ts";
 
 export type Database = Kysely<DB>;

@@ -1,6 +1,7 @@
 package cartesia
 
 import (
+	// Standard Library
 	"bytes"
 	"context"
 	"net/http"
@@ -10,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	// Internal
 	"bridge/internal/agents"
 
+	// Gorilla WebSocket
 	"github.com/gorilla/websocket"
 )
 

@@ -1,7 +1,10 @@
+// Errors
 import {
   BadGatewayError,
   ServiceUnavailableError,
 } from "../lib/errors/index.ts";
+
+// Clients
 import type { Bridge, CallRequest } from "./bridge.types.ts";
 
 export class BridgeClient implements Bridge {

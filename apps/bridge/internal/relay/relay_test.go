@@ -1,6 +1,7 @@
 package relay
 
 import (
+	// Standard Library
 	"bytes"
 	"context"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	// Internal
 	"bridge/internal/agents"
 	"bridge/internal/telephony"
 )

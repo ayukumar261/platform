@@ -1,6 +1,7 @@
 package clients_test
 
 import (
+	// Standard Library
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -9,10 +10,14 @@ import (
 	"testing"
 	"time"
 
+	// Internal
 	"bridge/internal/clients"
 
+	// LiveKit
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
+
+	// Protobuf
 	"google.golang.org/protobuf/proto"
 )
 

@@ -1,6 +1,7 @@
 package livekit
 
 import (
+	// Standard Library
 	"context"
 	"encoding/binary"
 	"errors"
@@ -8,11 +9,16 @@ import (
 	"io"
 	"sync"
 
+	// UUID
 	"github.com/google/uuid"
+
+	// LiveKit
 	"github.com/livekit/media-sdk"
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	lkmedia "github.com/livekit/server-sdk-go/v2/pkg/media"
+
+	// Pion
 	"github.com/pion/webrtc/v4"
 )
 

@@ -1,9 +1,16 @@
+// Express
 import type { RequestHandler } from "express";
+
+// Clients
 import type { Database } from "../../clients/database.ts";
+
+// Errors
 import {
   ConflictError,
   UnsupportedMediaTypeError,
 } from "../../lib/errors/index.ts";
+
+// Handlers
 import { parseCreateAgentRequest } from "./schema.ts";
 
 /**

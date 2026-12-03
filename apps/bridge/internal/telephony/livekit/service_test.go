@@ -1,6 +1,7 @@
 package livekit
 
 import (
+	// Standard Library
 	"context"
 	"errors"
 	"io"
@@ -10,9 +11,13 @@ import (
 	"strings"
 	"testing"
 
+	// Internal
 	"bridge/internal/telephony"
 
+	// LiveKit
 	"github.com/livekit/protocol/livekit"
+
+	// Protobuf
 	"google.golang.org/protobuf/proto"
 )
 

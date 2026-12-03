@@ -1,10 +1,19 @@
+// Node.js
 import process from "node:process";
+
+// Express
 import express from "express";
+
+// Clients
 import { BridgeClient } from "./clients/bridge.ts";
 import type { Bridge } from "./clients/bridge.types.ts";
 import { createDatabase, type Database } from "./clients/database.ts";
+
+// Handlers
 import { createAgent } from "./handlers/agents/http.ts";
 import { createCall } from "./handlers/calls/http.ts";
+
+// Errors
 import { NotFoundError } from "./lib/errors/index.ts";
 import { errorHandler } from "./lib/errors/handler.ts";
 

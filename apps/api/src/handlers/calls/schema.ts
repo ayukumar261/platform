@@ -1,3 +1,4 @@
+// Errors
 import { BadRequestError } from "../../lib/errors/index.ts";
 
 // Constants

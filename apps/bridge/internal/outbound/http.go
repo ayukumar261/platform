@@ -1,6 +1,7 @@
 package outbound
 
 import (
+	// Standard Library
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	// UUID
 	"github.com/google/uuid"
 )
 
