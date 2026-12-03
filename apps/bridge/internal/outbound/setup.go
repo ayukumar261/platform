@@ -4,6 +4,7 @@ import (
 	// Standard Library
 	"context"
 	"fmt"
+	"slices"
 
 	// LiveKit
 	"github.com/livekit/protocol/livekit"
@@ -23,9 +24,9 @@ var carriers = []string{"telnyx", "twilio"}
 
 // Setup makes sure LiveKit has an outbound trunk for each carrier.
 //
-// It is safe to call on every startup, because it only creates trunks that
-// are missing. On a trunk that already exists it only fixes the address. To
-// change anything else, delete the trunk so that Setup creates it again.
+// It is safe to call on every startup: it creates the trunks that are missing,
+// and on a trunk that already exists it points the trunk at Kamailio and sets
+// the number that the carrier presents.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out
@@ -53,7 +54,8 @@ func Setup(ctx context.Context, sipClient *lksdk.SIPClient, kamailioAddress stri
 //
 // The trunk is found by its name, such as "outbound-telnyx". Its calls go to
 // Kamailio with the carrier's name in the X-Carrier header, which tells
-// Kamailio where to send them.
+// Kamailio where to send them. An existing trunk gets kamailioAddress and
+// phoneNumber too.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out
@@ -79,12 +81,19 @@ func ensureTrunk(ctx context.Context, sipClient *lksdk.SIPClient, carrier, kamai
 			continue
 		}
 
-		// Point the trunk at Kamailio if it points somewhere else
+		// Point the trunk at Kamailio, and give it our number, if either differs
+		update := &livekit.SIPOutboundTrunkUpdate{}
 		if trunk.Address != kamailioAddress {
+			update.Address = &kamailioAddress
+		}
+		if !slices.Equal(trunk.Numbers, []string{phoneNumber}) {
+			update.Numbers = &livekit.ListUpdate{Set: []string{phoneNumber}}
+		}
+		if update.Address != nil || update.Numbers != nil {
 			_, err := sipClient.UpdateSIPOutboundTrunk(ctx, &livekit.UpdateSIPOutboundTrunkRequest{
 				SipTrunkId: trunk.SipTrunkId,
 				Action: &livekit.UpdateSIPOutboundTrunkRequest_Update{
-					Update: &livekit.SIPOutboundTrunkUpdate{Address: &kamailioAddress},
+					Update: update,
 				},
 			})
 			if err != nil {

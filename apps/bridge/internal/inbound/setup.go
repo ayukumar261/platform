@@ -4,6 +4,7 @@ import (
 	// Standard Library
 	"context"
 	"fmt"
+	"slices"
 
 	// LiveKit
 	"github.com/livekit/protocol/livekit"
@@ -24,21 +25,19 @@ const (
 // in its own room.
 //
 // The steps are:
-//  1. Find the inbound trunk, or create it if it is missing.
-//  2. Find the dispatch rule, or create it if it is missing.
+//  1. Find inbound trunk, or create it if missing, and give it phoneNumber.
+//  2. Find dispatch rule, or create it if missing.
 //
 // The order matters because the dispatch rule refers to the trunk by its ID.
 //
-// Setup only creates what is missing, so it is safe to call on every startup.
-// It does not update records that already exist: to change one, delete it so
-// that Setup can create it again.
+// Setup is safe to call on every startup.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out
 //   - sipClient: the client used to talk to the LiveKit SIP API
 //
 // Returns:
-//   - nil when both records exist, whether they were found or created
+//   - nil when both records exist and the trunk has phoneNumber
 //   - an error if LiveKit cannot be reached or rejects a request
 func Setup(ctx context.Context, sipClient *lksdk.SIPClient) error {
 	// Find or create the trunk that accepts our calls
@@ -60,7 +59,7 @@ func Setup(ctx context.Context, sipClient *lksdk.SIPClient) error {
 //
 // The trunk is recognised by its name, "inbound". LiveKit refuses to create a
 // trunk that would accept calls from anyone to any number, so ours is limited
-// to calls dialled to phoneNumber.
+// to calls dialled to phoneNumber. An existing trunk gets phoneNumber too.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out
@@ -76,11 +75,26 @@ func ensureTrunk(ctx context.Context, sipClient *lksdk.SIPClient) (string, error
 		return "", err
 	}
 
-	// Reuse the trunk if it already exists
+	// Reuse the trunk if it already exists, and give it our number
 	for _, trunk := range existing.Items {
-		if trunk.Name == trunkName {
-			return trunk.SipTrunkId, nil
+		if trunk.Name != trunkName {
+			continue
 		}
+
+		if !slices.Equal(trunk.Numbers, []string{phoneNumber}) {
+			_, err := sipClient.UpdateSIPInboundTrunk(ctx, &livekit.UpdateSIPInboundTrunkRequest{
+				SipTrunkId: trunk.SipTrunkId,
+				Action: &livekit.UpdateSIPInboundTrunkRequest_Update{
+					Update: &livekit.SIPInboundTrunkUpdate{
+						Numbers: &livekit.ListUpdate{Set: []string{phoneNumber}},
+					},
+				},
+			})
+			if err != nil {
+				return "", err
+			}
+		}
+		return trunk.SipTrunkId, nil
 	}
 
 	// Create a trunk that accepts calls to our number

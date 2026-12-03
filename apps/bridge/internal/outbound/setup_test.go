@@ -74,7 +74,13 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		f.trunks[index].Address = request.GetUpdate().GetAddress()
+		update := request.GetUpdate()
+		if update.Address != nil {
+			f.trunks[index].Address = update.GetAddress()
+		}
+		if update.Numbers != nil {
+			f.trunks[index].Numbers = update.Numbers.Set
+		}
 		response = f.trunks[index]
 	default:
 		http.NotFound(w, r)
@@ -107,6 +113,8 @@ func existingTrunks(address string) []*livekit.SIPOutboundTrunkInfo {
 			SipTrunkId: "ST_" + trunkName + "-" + carrier,
 			Name:       trunkName + "-" + carrier,
 			Address:    address,
+			Numbers:    []string{phoneNumber},
+			Headers:    map[string]string{"X-Carrier": carrier},
 		})
 	}
 	return trunks
@@ -192,6 +200,30 @@ func TestSetupUpdatesTrunkAddresses(t *testing.T) {
 		t.Errorf("expected calls %v, got %v", expected, fake.calls)
 	}
 	for _, trunk := range fake.trunks {
+		if trunk.Address != testKamailioAddress {
+			t.Errorf("expected address %q for %s, got %q", testKamailioAddress, trunk.Name, trunk.Address)
+		}
+	}
+}
+
+func TestSetupReplacesOldTrunkNumber(t *testing.T) {
+	fake := &fakeLiveKit{trunks: existingTrunks(testKamailioAddress)}
+	for _, trunk := range fake.trunks {
+		trunk.Numbers = []string{"+17627013110"}
+	}
+
+	if _, err := setup(t, fake); err != nil {
+		t.Fatal(err)
+	}
+
+	expected := []string{"ListSIPOutboundTrunk", "UpdateSIPOutboundTrunk", "ListSIPOutboundTrunk", "UpdateSIPOutboundTrunk"}
+	if !slices.Equal(fake.calls, expected) {
+		t.Errorf("expected calls %v, got %v", expected, fake.calls)
+	}
+	for _, trunk := range fake.trunks {
+		if !slices.Equal(trunk.Numbers, []string{phoneNumber}) {
+			t.Errorf("expected number %q for %s, got %v", phoneNumber, trunk.Name, trunk.Numbers)
+		}
 		if trunk.Address != testKamailioAddress {
 			t.Errorf("expected address %q for %s, got %q", testKamailioAddress, trunk.Name, trunk.Address)
 		}
