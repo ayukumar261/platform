@@ -72,6 +72,8 @@ services:
         condition: service_started
       rtpengine:
         condition: service_healthy
+        # Refresh RTPEngine's IP address for Kamailio
+        restart: true
     healthcheck:
       test: ["CMD", "kamcmd", "core.uptime"]
       interval: 5s
