@@ -25,6 +25,12 @@ docker compose pull
 # Recreate any containers that changed, without building on the host
 docker compose up -d --no-build --remove-orphans
 
+# Restart Kamailio if its configuration changes
+if [[ $(date -ur docker/kamailio/kamailio.cfg +%FT%T) > $(docker inspect -f '{{.State.StartedAt}}' "$(docker compose ps -q kamailio)") ]]; then
+  echo "[deploy] restarting Kamailio for its new configuration"
+  docker compose restart kamailio
+fi
+
 # Delete any untagged images to reclaim disk space
 docker image prune -f
 
