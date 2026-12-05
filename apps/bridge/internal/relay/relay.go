@@ -11,49 +11,104 @@ import (
 	// Internal
 	"bridge/internal/agents"
 	"bridge/internal/telephony"
+
+	// Call Events
+	callsv1 "proto/gen/go/calls/v1"
+)
+
+// Constants
+const (
+	cleanupTimeout = 5 * time.Second
+	drainTimeout   = 4 * time.Second
 )
 
 // Audio Format
 var AudioFormat = agents.AudioFormat{Encoding: agents.PCM16LE, SampleRate: 16000, Channels: 1}
 
-// Connect lets an agent talk on a call until one of them hangs up, something
-// fails, or ctx is cancelled. Either way, it closes the session and hangs up.
+type Recorder interface {
+	PublishAgentStarted(sessionID string)
+	PublishAgentSaid(text string)
+	PublishAgentHeard(text string)
+	PublishAgentInterrupted()
+	PublishDtmfSent(digits string)
+	PublishAgentEnded()
+	PublishAgentFailed(err error)
+}
+
+// Connect creates an agent and lets it talk on a call until one of them hangs
+// up, something fails, or ctx is cancelled. Either way, it hangs up.
+//
+// Connect publishes everything that happens to the agent, so the bridge only
+// publishes what happens to the call. Every way out publishes exactly one of
+// AgentEnded or AgentFailed. recorder runs on the conversation's goroutine, so
+// each Publish method must return quickly.
+//
+// Parameters:
+//   - ctx: ends the conversation early if it is cancelled
+//   - call: the answered phone call
+//   - provider: creates the agent's session
+//   - agentID: the provider's ID for the agent that talks on the call
+//   - recorder: publishes what happens to the agent and what it does
+//
+// Returns:
+//   - who ended the call, which is the platform if something failed
+//   - an error if either side fails or ctx is cancelled
+func Connect(ctx context.Context, call telephony.Call, provider agents.Provider, agentID string, recorder Recorder) (endedBy callsv1.EndedBy, err error) {
+	// Hang up, however the conversation ends
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.Background(), cleanupTimeout)
+		defer stop()
+		err = errors.Join(err, call.End(cleanup))
+	}()
+
+	session, err := provider.NewSession(ctx, agents.SessionConfig{AgentID: agentID, Audio: AudioFormat})
+	if err != nil {
+		recorder.PublishAgentFailed(err)
+		return callsv1.EndedBy_ENDED_BY_PLATFORM, fmt.Errorf("create agent session: %w", err)
+	}
+	return converse(ctx, call, session, recorder)
+}
+
+// converse starts the agent and acts on its events until the call or the
+// session ends. Either way, it closes the session.
 //
 // The steps are:
 //  1. Start the session, so that the agent is ready before the caller is heard.
 //  2. Send the caller's audio to the agent in the background.
 //  3. Act on the agent's events until the call or the session ends.
 //
-// When the agent ends the conversation, Connect lets its last words play before
-// hanging up. onTranscript runs on the conversation's goroutine, so it must
-// return quickly.
+// The session is over once its events stop. If session.Err says why it failed,
+// converse publishes AgentFailed. Otherwise the agent ended it, so converse lets
+// its last words play, as it does when the agent ends the call.
 //
 // Parameters:
 //   - ctx: ends the conversation early if it is cancelled
 //   - call: the answered phone call
 //   - session: an unstarted session configured with AudioFormat
-//   - onTranscript: receives each finished turn, or nil to ignore them
+//   - recorder: publishes what happens to the agent and what it does
 //
 // Returns:
-//   - nil when the call or the agent ends normally
+//   - who ended the call, which is the platform if something failed
 //   - an error if either side fails or ctx is cancelled
-func Connect(ctx context.Context, call telephony.Call, session agents.Session, onTranscript func(agents.Event)) (err error) {
+func converse(ctx context.Context, call telephony.Call, session agents.Session, recorder Recorder) (endedBy callsv1.EndedBy, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	var forwarding sync.WaitGroup
 
-	// Close the session and hang up, however the conversation ends
+	// Close the session, however the conversation ends
 	defer func() {
 		cancel()
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		cleanup, stop := context.WithTimeout(context.Background(), cleanupTimeout)
 		defer stop()
-		err = errors.Join(err, session.Close(cleanup), call.End(cleanup))
+		err = errors.Join(err, session.Close(cleanup))
 		forwarding.Wait()
 	}()
 
 	// Start the agent before listening to the caller
 	if err := session.Start(ctx); err != nil {
-		return fmt.Errorf("start agent session: %w", err)
+		recorder.PublishAgentFailed(err)
+		return callsv1.EndedBy_ENDED_BY_PLATFORM, fmt.Errorf("start agent session: %w", err)
 	}
+	recorder.PublishAgentStarted(session.ID())
 
 	// Send the caller's audio to the agent in the background
 	forwarding.Go(func() { forwardAudio(ctx, call, session) })
@@ -62,54 +117,88 @@ func Connect(ctx context.Context, call telephony.Call, session agents.Session, o
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			recorder.PublishAgentEnded()
+			return callsv1.EndedBy_ENDED_BY_PLATFORM, ctx.Err()
 		case <-call.Done():
-			return call.Err()
+			recorder.PublishAgentEnded()
+			return callsv1.EndedBy_ENDED_BY_SIP, call.Err()
 		case event, ok := <-session.Events():
-			if !ok {
-				return errors.New("agent session closed without saying why")
+			// Stop if the session failed, since AgentFailed records its end
+			if !ok && session.Err() != nil {
+				recorder.PublishAgentFailed(session.Err())
+				return callsv1.EndedBy_ENDED_BY_PLATFORM, fmt.Errorf("agent session failed: %w", session.Err())
 			}
-			if finished, err := handle(ctx, call, event, onTranscript); finished || err != nil {
-				return err
+
+			// Hang up once the agent ends the call or its session
+			if !ok || event.Type == agents.EndCall {
+				recorder.PublishAgentEnded()
+				if err := drainAudio(ctx, call); err != nil {
+					return callsv1.EndedBy_ENDED_BY_PLATFORM, err
+				}
+				return callsv1.EndedBy_ENDED_BY_AGENT, nil
+			}
+
+			if err := handle(ctx, call, event, recorder); err != nil {
+				recorder.PublishAgentEnded()
+				return callsv1.EndedBy_ENDED_BY_PLATFORM, err
 			}
 		}
 	}
 }
 
-// handle carries out one agent event on the call.
+// handle carries out one agent event on the call, and publishes it once the
+// call has carried it out.
 //
 // Parameters:
 //   - ctx: stops the action early if it is cancelled
 //   - call: the call to act on
-//   - event: the agent's event
-//   - onTranscript: receives Transcript events, or nil to ignore them
+//   - event: the agent's event, which is never EndCall
+//   - recorder: publishes the event
 //
 // Returns:
-//   - whether the conversation is finished
-//   - an error if the call failed to carry out the event, or the agent failed
-func handle(ctx context.Context, call telephony.Call, event agents.Event, onTranscript func(agents.Event)) (bool, error) {
+//   - an error if the call failed to carry out the event
+func handle(ctx context.Context, call telephony.Call, event agents.Event, recorder Recorder) error {
 	switch event.Type {
 	case agents.AudioOutput:
-		return false, call.WriteAudio(ctx, event.Audio)
+		return call.WriteAudio(ctx, event.Audio)
 	case agents.ClearAudio:
-		return false, call.ClearAudio(ctx)
-	case agents.SendDTMF:
-		return false, call.SendDTMF(ctx, event.Digits)
-	case agents.Transcript:
-		if onTranscript != nil {
-			onTranscript(event)
+		if err := call.ClearAudio(ctx); err != nil {
+			return err
 		}
-		return false, nil
-	case agents.EndCall, agents.SessionEnded:
-		// Let the agent's last words play, but not forever
-		drain, cancel := context.WithTimeout(ctx, 4*time.Second)
-		defer cancel()
-		return true, call.DrainAudio(drain)
-	case agents.SessionFailed:
-		return true, fmt.Errorf("agent session failed: %w", event.Err)
+		recorder.PublishAgentInterrupted()
+		return nil
+	case agents.SendDTMF:
+		if err := call.SendDTMF(ctx, event.Digits); err != nil {
+			return err
+		}
+		recorder.PublishDtmfSent(event.Digits)
+		return nil
+	case agents.Transcript:
+		switch event.Role {
+		case agents.Assistant:
+			recorder.PublishAgentSaid(event.Text)
+		case agents.User:
+			recorder.PublishAgentHeard(event.Text)
+		}
+		return nil
 	default:
-		return false, nil
+		return nil
 	}
+}
+
+// drainAudio lets the agent's last words play, but not forever.
+//
+// Parameters:
+//   - ctx: stops waiting early if it is cancelled
+//   - call: the call that plays the agent's audio
+//
+// Returns:
+//   - nil once the audio has played or drainTimeout passes
+//   - an error if the call cannot play the audio
+func drainAudio(ctx context.Context, call telephony.Call) error {
+	drain, cancel := context.WithTimeout(ctx, drainTimeout)
+	defer cancel()
+	return call.DrainAudio(drain)
 }
 
 // forwardAudio sends the caller's audio to the agent until either side stops.

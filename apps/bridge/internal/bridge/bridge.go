@@ -3,12 +3,12 @@ package bridge
 import (
 	// Standard Library
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	// Internal
 	"bridge/internal/agents"
+	"bridge/internal/events"
 	"bridge/internal/outbound"
 	"bridge/internal/relay"
 	"bridge/internal/telephony"
@@ -22,6 +22,7 @@ type Bridge struct {
 	calls    telephony.Service
 	agents   agents.Provider
 	trunkIDs map[string]string
+	publish  events.Publish
 }
 
 // New prepares the bridge for inbound and outbound calls without starting a call.
@@ -30,18 +31,21 @@ type Bridge struct {
 //   - calls: attaches incoming calls and dials outgoing calls
 //   - provider: creates the agent session for each call
 //   - trunkIDs: each carrier's outbound trunk ID, prepared during startup
+//   - publish: queues each call's events
 //
 // Returns:
 //   - a bridge ready to answer and dial calls
-func New(calls telephony.Service, provider agents.Provider, trunkIDs map[string]string) *Bridge {
+func New(calls telephony.Service, provider agents.Provider, trunkIDs map[string]string, publish events.Publish) *Bridge {
 	return &Bridge{
 		calls:    calls,
 		agents:   provider,
 		trunkIDs: trunkIDs,
+		publish:  publish,
 	}
 }
 
 // Answer connects the inbound agent to a call, and returns when the call ends.
+// It publishes the agent's events along the way.
 //
 // Parameters:
 //   - ctx: hangs up early if it is cancelled
@@ -51,6 +55,8 @@ func New(calls telephony.Service, provider agents.Provider, trunkIDs map[string]
 //   - nil when the call ends normally
 //   - an error if the call cannot be answered or fails
 func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) error {
+	recorder := b.newRecorder(telephony.CallID(request.RoomName), inboundAgentID)
+
 	// Join the call, giving up if it takes too long
 	setup, cancel := context.WithTimeout(ctx, 10*time.Second)
 	call, err := b.calls.AttachInbound(setup, request)
@@ -59,21 +65,23 @@ func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) e
 		return fmt.Errorf("attach inbound call: %w", err)
 	}
 
-	return b.talk(ctx, call, inboundAgentID)
+	return b.talk(ctx, call, recorder)
 }
 
 // Dial calls a number through a carrier, connects the requested agent, and
-// returns when the call ends.
+// returns when the call ends. It publishes the agent's events along the way.
 //
 // Parameters:
 //   - ctx: hangs up early if it is cancelled
 //   - carrier: the carrier to call through, such as "telnyx"
-//   - request: the accepted call ID, destination number, and agent
+//   - request: the accepted room, destination number, and agent
 //
 // Returns:
 //   - nil when the call ends normally
 //   - an error if the carrier or provider is unknown, or the call fails
 func (b *Bridge) Dial(ctx context.Context, carrier string, request outbound.Request) error {
+	recorder := b.newRecorder(telephony.CallID(request.RoomName), request.ProviderAgentID)
+
 	trunkID, ok := b.trunkIDs[carrier]
 	if !ok {
 		return fmt.Errorf("unknown carrier %q", carrier)
@@ -94,24 +102,21 @@ func (b *Bridge) Dial(ctx context.Context, carrier string, request outbound.Requ
 		return fmt.Errorf("dial outbound call: %w", err)
 	}
 
-	return b.talk(ctx, call, request.ProviderAgentID)
+	return b.talk(ctx, call, recorder)
 }
 
-// talk starts an agent session on a call, and returns when the call ends.
+// talk lets the call's agent talk, and returns when the call ends.
+// relay.Connect publishes what happens to the agent.
 //
 // Parameters:
 //   - ctx: hangs up early if it is cancelled
 //   - call: the answered phone call
-//   - agentID: the Cartesia agent that talks on the call
+//   - recorder: publishes the agent's events, and knows the agent
 //
 // Returns:
 //   - nil when the call ends normally
-//   - an error if the session cannot start or the call fails
-func (b *Bridge) talk(ctx context.Context, call telephony.Call, agentID string) error {
-	session, err := b.agents.NewSession(ctx, agents.SessionConfig{AgentID: agentID, Audio: relay.AudioFormat})
-	if err != nil {
-		return errors.Join(fmt.Errorf("create agent session: %w", err), call.End(ctx))
-	}
-
-	return relay.Connect(ctx, call, session, nil)
+//   - an error if the agent or the call fails
+func (b *Bridge) talk(ctx context.Context, call telephony.Call, recorder *recorder) error {
+	_, err := relay.Connect(ctx, call, b.agents, recorder.agentID, recorder)
+	return err
 }

@@ -4,6 +4,7 @@ import (
 	// Standard Library
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	// Internal
@@ -11,7 +12,22 @@ import (
 	"bridge/internal/outbound"
 	"bridge/internal/relay"
 	"bridge/internal/telephony"
+
+	// Call Events
+	callsv1 "proto/gen/go/calls/v1"
+
+	// Protobuf
+	"google.golang.org/protobuf/proto"
 )
+
+// Constants
+const (
+	testRoomName  = "call_+15551234567_aB3xYz9QkLmN"
+	testSIPCallID = "SCL_test"
+)
+
+// Test Call ID
+var testCallID = telephony.CallID(testRoomName)
 
 type fakeCalls struct {
 	dial   func(context.Context, telephony.OutboundRequest) (telephony.Call, error)
@@ -70,6 +86,37 @@ type fakeCall struct {
 	end func(context.Context) error
 }
 
+// Info returns testSIPCallID as the call's ID.
+//
+// Returns:
+//   - the call's details
+func (fakeCall) Info() telephony.Info { return telephony.Info{ID: testSIPCallID} }
+
+// Done keeps the call connected until it is hung up.
+//
+// Returns:
+//   - a nil channel, which never closes
+func (fakeCall) Done() <-chan struct{} { return nil }
+
+// ReadAudio waits until the conversation ends, since the caller says nothing.
+//
+// Parameters:
+//   - ctx: ends the wait when it is cancelled
+//
+// Returns:
+//   - nil audio
+//   - ctx's error
+func (fakeCall) ReadAudio(ctx context.Context) ([]byte, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// DrainAudio pretends the agent's last words finished playing.
+//
+// Returns:
+//   - nil, always
+func (fakeCall) DrainAudio(context.Context) error { return nil }
+
 // End passes the context to end.
 //
 // Parameters:
@@ -81,21 +128,106 @@ func (c fakeCall) End(ctx context.Context) error {
 	return c.end(ctx)
 }
 
+// ignoreEvents drops a call event.
+func ignoreEvents(*callsv1.CallEvent) {}
+
+type fakeSession struct {
+	agents.Session
+	events chan agents.Event
+}
+
+// Start pretends to connect to the agent.
+//
+// Returns:
+//   - nil, always
+func (fakeSession) Start(context.Context) error { return nil }
+
+// ID returns the session's ID.
+//
+// Returns:
+//   - "session-test", always
+func (fakeSession) ID() string { return "session-test" }
+
+// Events delivers the queued agent events.
+//
+// Returns:
+//   - the channel of queued events, or nil if none were queued
+func (s fakeSession) Events() <-chan agents.Event { return s.events }
+
+// Err reports that the session never fails.
+//
+// Returns:
+//   - nil, always
+func (fakeSession) Err() error { return nil }
+
+// Close pretends to disconnect from the agent.
+//
+// Returns:
+//   - nil, always
+func (fakeSession) Close(context.Context) error { return nil }
+
+// answerWithSession answers a call whose agent session never fails.
+//
+// Parameters:
+//   - ctx: the context that Answer runs with
+//   - agentHangsUp: whether the agent ends its session as soon as it starts
+//
+// Returns:
+//   - the events that Answer publishes
+func answerWithSession(ctx context.Context, agentHangsUp bool) []*callsv1.CallEvent {
+	session := fakeSession{}
+	if agentHangsUp {
+		session.events = make(chan agents.Event)
+		close(session.events)
+	}
+	calls := fakeCalls{
+		attach: func(context.Context, telephony.InboundRequest) (telephony.Call, error) {
+			return fakeCall{end: func(context.Context) error { return nil }}, nil
+		},
+	}
+	provider := fakeAgent(func(context.Context, agents.SessionConfig) (agents.Session, error) {
+		return session, nil
+	})
+
+	var published []*callsv1.CallEvent
+	bridge := New(calls, provider, nil, func(event *callsv1.CallEvent) {
+		published = append(published, event)
+	})
+	bridge.Answer(ctx, telephony.InboundRequest{RoomName: testRoomName})
+	return published
+}
+
+// expectEvents fails the test unless published matches expected.
+//
+// Parameters:
+//   - t: fails the test on a mismatch
+//   - published: the events that were published
+//   - expected: the events that should have been published, in order
+func expectEvents(t *testing.T, published, expected []*callsv1.CallEvent) {
+	t.Helper()
+	equal := slices.EqualFunc(published, expected, func(a, b *callsv1.CallEvent) bool {
+		return proto.Equal(a, b)
+	})
+	if !equal {
+		t.Fatalf("expected %v, got %v", expected, published)
+	}
+}
+
 func TestDialUsesTwilioAndTheAcceptedRoom(t *testing.T) {
 	failed := errors.New("dial failed")
 	dials := 0
 	calls := fakeCalls{
 		dial: func(_ context.Context, request telephony.OutboundRequest) (telephony.Call, error) {
 			dials++
-			expected := telephony.OutboundRequest{TrunkID: "ST_twilio", To: "+15551234567", RoomName: "call_+15551234567_aB3xYz9QkLmN"}
+			expected := telephony.OutboundRequest{TrunkID: "ST_twilio", To: "+15551234567", RoomName: testRoomName}
 			if request != expected {
 				t.Fatalf("unexpected outbound request: %+v", request)
 			}
 			return nil, failed
 		},
 	}
-	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"})
-	request := outbound.Request{RoomName: "call_+15551234567_aB3xYz9QkLmN", To: "+15551234567", Provider: "test", ProviderAgentID: "outbound-agent"}
+	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"}, ignoreEvents)
+	request := outbound.Request{RoomName: testRoomName, To: "+15551234567", Provider: "test", ProviderAgentID: "outbound-agent"}
 	if err := bridge.Dial(t.Context(), "twilio", request); !errors.Is(err, failed) {
 		t.Fatalf("expected the dial failure, got %v", err)
 	}
@@ -111,7 +243,7 @@ func TestDialRejectsUnknownCarrierBeforeDialing(t *testing.T) {
 			return nil, nil
 		},
 	}
-	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"})
+	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"}, ignoreEvents)
 	if err := bridge.Dial(t.Context(), "unknown", outbound.Request{Provider: "test"}); err == nil {
 		t.Fatal("expected an error for an unknown carrier")
 	}
@@ -124,8 +256,8 @@ func TestDialRejectsUnknownProviderBeforeDialing(t *testing.T) {
 			return nil, nil
 		},
 	}
-	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"})
-	request := outbound.Request{RoomName: "call_+15551234567_aB3xYz9QkLmN", To: "+15551234567", Provider: "unknown", ProviderAgentID: "outbound-agent"}
+	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"}, ignoreEvents)
+	request := outbound.Request{RoomName: testRoomName, To: "+15551234567", Provider: "unknown", ProviderAgentID: "outbound-agent"}
 	if err := bridge.Dial(t.Context(), "twilio", request); err == nil {
 		t.Fatal("expected an error for an unknown provider")
 	}
@@ -140,7 +272,7 @@ func TestCallsUseMatchingAgentAndHangUpIfAgentSetupFails(t *testing.T) {
 				ended = true
 				return nil
 			}}
-			incoming := telephony.InboundRequest{RoomName: "incoming-call", ParticipantIdentity: "caller"}
+			incoming := telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: "caller"}
 			requests := 0
 			calls := fakeCalls{
 				attach: func(_ context.Context, request telephony.InboundRequest) (telephony.Call, error) {
@@ -170,12 +302,12 @@ func TestCallsUseMatchingAgentAndHangUpIfAgentSetupFails(t *testing.T) {
 				}
 				return nil, failed
 			})
-			bridge := New(calls, provider, map[string]string{"twilio": "ST_twilio"})
+			bridge := New(calls, provider, map[string]string{"twilio": "ST_twilio"}, ignoreEvents)
 			var err error
 			if direction == "inbound" {
 				err = bridge.Answer(t.Context(), incoming)
 			} else {
-				err = bridge.Dial(t.Context(), "twilio", outbound.Request{RoomName: "call_+15551234567_aB3xYz9QkLmN", To: "+15551234567", Provider: "test", ProviderAgentID: "outbound-agent"})
+				err = bridge.Dial(t.Context(), "twilio", outbound.Request{RoomName: testRoomName, To: "+15551234567", Provider: "test", ProviderAgentID: "outbound-agent"})
 			}
 			if !errors.Is(err, failed) || !ended {
 				t.Fatalf("expected an agent failure and hangup, got %v, ended=%v", err, ended)
@@ -185,4 +317,37 @@ func TestCallsUseMatchingAgentAndHangUpIfAgentSetupFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
+	calls := fakeCalls{
+		attach: func(context.Context, telephony.InboundRequest) (telephony.Call, error) {
+			return fakeCall{end: func(context.Context) error { return nil }}, nil
+		},
+	}
+	provider := fakeAgent(func(context.Context, agents.SessionConfig) (agents.Session, error) {
+		return nil, errors.New("agent unavailable")
+	})
+	var published []*callsv1.CallEvent
+	bridge := New(calls, provider, nil, func(event *callsv1.CallEvent) {
+		published = append(published, event)
+	})
+
+	request := telephony.InboundRequest{RoomName: testRoomName, From: "+15551234567", To: "+16692011081"}
+	bridge.Answer(t.Context(), request)
+
+	expectEvents(t, published, []*callsv1.CallEvent{
+		{CallId: testCallID, Event: &callsv1.CallEvent_AgentFailed{AgentFailed: &callsv1.AgentFailed{
+			Message: "agent unavailable",
+		}}},
+	})
+}
+
+func TestAnswerPublishesAgentHangingUp(t *testing.T) {
+	published := answerWithSession(t.Context(), true)
+
+	expectEvents(t, published, []*callsv1.CallEvent{
+		{CallId: testCallID, Event: &callsv1.CallEvent_AgentStarted{AgentStarted: &callsv1.AgentStarted{ProviderAgentId: inboundAgentID, ProviderSessionId: "session-test"}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_AgentEnded{AgentEnded: &callsv1.AgentEnded{}}},
+	})
 }

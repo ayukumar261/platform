@@ -94,6 +94,7 @@ func main() {
 		livekit.New(configuration.LiveKitURL, configuration.LiveKitAPIKey, configuration.LiveKitAPISecret, publisher.Publish),
 		cartesia.New(configuration.CartesiaAPIKey),
 		trunkIDs,
+		publisher.Publish,
 	)
 
 	// Run until Docker asks the bridge to stop

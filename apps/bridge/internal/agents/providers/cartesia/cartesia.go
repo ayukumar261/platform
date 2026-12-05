@@ -83,9 +83,11 @@ type session struct {
 	apiKey string
 	format string
 
+	id        string
 	conn      *websocket.Conn
 	writeMu   sync.Mutex
 	events    chan agents.Event
+	err       error
 	closed    chan struct{}
 	closeOnce sync.Once
 }
@@ -147,8 +149,9 @@ func (s *session) handshake() error {
 
 	// Wait until the agent can accept audio
 	var reply struct {
-		Type string `json:"type"`
-		Code string `json:"code"`
+		Type   string `json:"type"`
+		CallID string `json:"call_id"`
+		Code   string `json:"code"`
 	}
 	if err := s.conn.ReadJSON(&reply); err != nil {
 		return fmt.Errorf("wait for session_ready: %w", err)
@@ -156,8 +159,16 @@ func (s *session) handshake() error {
 	if reply.Type != "session_ready" {
 		return fmt.Errorf("expected session_ready, got %+v", reply)
 	}
+	s.id = reply.CallID
 	return nil
 }
+
+// ID returns Cartesia's call ID for the session, which finds its recording
+// and transcript in Cartesia's calls API.
+//
+// Returns:
+//   - the call ID from session_ready, or "" before Start succeeds
+func (s *session) ID() string { return s.id }
 
 // SendAudio sends caller audio in the session's format.
 //
@@ -201,6 +212,15 @@ func (s *session) Events() <-chan agents.Event {
 	return s.events
 }
 
+// Err reports why the session failed. Call it only after Events closes, which
+// happens once read has set it.
+//
+// Returns:
+//   - why the session failed, or nil if the agent ended it
+func (s *session) Err() error {
+	return s.err
+}
+
 type serverMessage struct {
 	Type            string         `json:"type"`
 	Audio           []byte         `json:"audio"`
@@ -209,17 +229,20 @@ type serverMessage struct {
 	Text            string         `json:"text"`
 	ToolCallID      string         `json:"tool_call_id"`
 	ExpectsResponse bool           `json:"expects_response"`
+	Code            string         `json:"code"`
+	Message         string         `json:"message"`
+	Fatal           bool           `json:"fatal"`
 }
 
-// read turns Cartesia's messages into events until the connection closes.
+// read turns Cartesia's messages into events, and closes Events once the connection closes.
 func (s *session) read() {
 	defer close(s.events)
 
 	for {
-		// Wait for the next message, or report why the connection closed
+		// Wait for the next message, or note why the connection closed
 		var message serverMessage
 		if err := s.conn.ReadJSON(&message); err != nil {
-			s.emit(closeEvent(err))
+			s.err = closeError(err)
 			return
 		}
 
@@ -233,6 +256,10 @@ func (s *session) read() {
 		case "dtmf_output":
 			event = agents.Event{Type: agents.SendDTMF, Digits: message.Digit}
 		case "turn_ended":
+			// Skip a turn without words, such as one that only called tools
+			if message.Text == "" {
+				continue
+			}
 			event = agents.Event{Type: agents.Transcript, Role: message.Role, Text: message.Text}
 		case "client_tool_call":
 			// Tell the agent that client tools are unsupported
@@ -245,8 +272,17 @@ func (s *session) read() {
 				})
 			}
 			continue
+		case "error":
+			// Skip errors that Cartesia recovers from
+			if !message.Fatal {
+				continue
+			}
+
+			// Stop on a fatal error, since Cartesia closes the connection
+			s.err = fmt.Errorf("Cartesia failed: %s (code %s)", message.Message, message.Code)
+			return
 		default:
-			// Skip other messages, since fatal errors also close the connection
+			// Skip other messages
 			continue
 		}
 
@@ -272,19 +308,19 @@ func (s *session) emit(event agents.Event) bool {
 	}
 }
 
-// closeEvent explains why the connection closed. A normal close means the
+// closeError explains why the connection closed. A normal close means the
 // agent ended the call, and anything else is a failure.
 //
 // Parameters:
 //   - err: the error from reading the connection
 //
 // Returns:
-//   - SessionEnded for a normal close, or SessionFailed with the error
-func closeEvent(err error) agents.Event {
+//   - nil for a normal close, or why the session failed
+func closeError(err error) error {
 	if websocket.IsCloseError(err, websocket.CloseNormalClosure) {
-		return agents.Event{Type: agents.SessionEnded}
+		return nil
 	}
-	return agents.Event{Type: agents.SessionFailed, Err: fmt.Errorf("read from Cartesia: %w", err)}
+	return fmt.Errorf("read from Cartesia: %w", err)
 }
 
 // Close ends the conversation and disconnects from Cartesia.

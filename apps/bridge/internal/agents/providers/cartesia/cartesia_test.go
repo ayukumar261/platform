@@ -19,7 +19,10 @@ import (
 )
 
 // Constants
-const testAPIKey = "test-api-key"
+const (
+	testAPIKey = "test-api-key"
+	testCallID = "call-test"
+)
 
 // Configuration
 var testConfig = agents.SessionConfig{
@@ -68,7 +71,7 @@ func fakeCartesia(t *testing.T, script func(conn *websocket.Conn)) *Provider {
 			t.Error(err)
 			return
 		}
-		if !send(t, conn, map[string]any{"type": "session_ready"}) {
+		if !send(t, conn, map[string]any{"type": "session_ready", "call_id": testCallID}) {
 			return
 		}
 
@@ -270,10 +273,12 @@ func TestEventsTranslateMessages(t *testing.T) {
 		{Type: agents.ClearAudio},
 		{Type: agents.SendDTMF, Digits: "#"},
 		{Type: agents.Transcript, Role: agents.User, Text: "Hello"},
-		{Type: agents.SessionEnded},
 	}
 	if events := collect(session); !reflect.DeepEqual(events, expected) {
 		t.Fatalf("expected %+v, got %+v", expected, events)
+	}
+	if err := session.Err(); err != nil {
+		t.Errorf("expected the agent to end the session, got %v", err)
 	}
 }
 
@@ -286,9 +291,11 @@ func TestEventsSkipNonFatalErrors(t *testing.T) {
 	})
 	session := start(t, provider)
 
-	expected := []agents.Event{{Type: agents.SessionEnded}}
-	if events := collect(session); !reflect.DeepEqual(events, expected) {
-		t.Fatalf("expected %+v, got %+v", expected, events)
+	if events := collect(session); len(events) != 0 {
+		t.Fatalf("expected no events, got %+v", events)
+	}
+	if err := session.Err(); err != nil {
+		t.Errorf("expected the agent to end the session, got %v", err)
 	}
 }
 
@@ -298,9 +305,11 @@ func TestEventsReportAbnormalClose(t *testing.T) {
 	})
 	session := start(t, provider)
 
-	events := collect(session)
-	if len(events) != 1 || events[0].Type != agents.SessionFailed || events[0].Err == nil {
-		t.Fatalf("expected one SessionFailed with an error, got %+v", events)
+	if events := collect(session); len(events) != 0 {
+		t.Fatalf("expected no events, got %+v", events)
+	}
+	if session.Err() == nil {
+		t.Error("expected the session to fail")
 	}
 }
 
@@ -344,5 +353,28 @@ func TestCloseStopsEvents(t *testing.T) {
 		t.Fatalf("expected a second Close to succeed, got %v", err)
 	}
 	for range session.Events() {
+	}
+}
+
+func TestIDIsCartesiaCallID(t *testing.T) {
+	session := start(t, fakeCartesia(t, func(*websocket.Conn) {}))
+
+	if id := session.ID(); id != testCallID {
+		t.Fatalf("expected ID %q, got %q", testCallID, id)
+	}
+}
+
+func TestEventsReportFatalError(t *testing.T) {
+	provider := fakeCartesia(t, func(conn *websocket.Conn) {
+		send(t, conn, map[string]any{"type": "error", "code": "agent_failed", "message": "agent unavailable", "fatal": true})
+	})
+	session := start(t, provider)
+
+	if events := collect(session); len(events) != 0 {
+		t.Fatalf("expected no events, got %+v", events)
+	}
+	err := session.Err()
+	if err == nil || !strings.Contains(err.Error(), "agent unavailable") || !strings.Contains(err.Error(), "agent_failed") {
+		t.Errorf("expected the error to include Cartesia's message and code, got %v", err)
 	}
 }
