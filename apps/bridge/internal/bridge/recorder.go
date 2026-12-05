@@ -93,13 +93,6 @@ func (r *recorder) PublishAgentHeard(text string) {
 	})
 }
 
-// PublishAgentInterrupted publishes AgentInterrupted, once the agent's queued audio is cleared.
-func (r *recorder) PublishAgentInterrupted() {
-	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_AgentInterrupted{AgentInterrupted: &callsv1.AgentInterrupted{}},
-	})
-}
-
 // PublishDtmfSent publishes DtmfSent, once the agent's digits are sent.
 //
 // Parameters:

@@ -236,7 +236,6 @@ type CallEvent struct {
 	//	*CallEvent_AgentStarted
 	//	*CallEvent_AgentEnded
 	//	*CallEvent_AgentFailed
-	//	*CallEvent_AgentInterrupted
 	//	*CallEvent_AgentSaid
 	//	*CallEvent_AgentHeard
 	Event         isCallEvent_Event `protobuf_oneof:"event"`
@@ -401,15 +400,6 @@ func (x *CallEvent) GetAgentFailed() *AgentFailed {
 	return nil
 }
 
-func (x *CallEvent) GetAgentInterrupted() *AgentInterrupted {
-	if x != nil {
-		if x, ok := x.Event.(*CallEvent_AgentInterrupted); ok {
-			return x.AgentInterrupted
-		}
-	}
-	return nil
-}
-
 func (x *CallEvent) GetAgentSaid() *AgentSaid {
 	if x != nil {
 		if x, ok := x.Event.(*CallEvent_AgentSaid); ok {
@@ -476,10 +466,6 @@ type CallEvent_AgentFailed struct {
 	AgentFailed *AgentFailed `protobuf:"bytes,19,opt,name=agent_failed,json=agentFailed,proto3,oneof"`
 }
 
-type CallEvent_AgentInterrupted struct {
-	AgentInterrupted *AgentInterrupted `protobuf:"bytes,20,opt,name=agent_interrupted,json=agentInterrupted,proto3,oneof"`
-}
-
 type CallEvent_AgentSaid struct {
 	AgentSaid *AgentSaid `protobuf:"bytes,21,opt,name=agent_said,json=agentSaid,proto3,oneof"`
 }
@@ -509,8 +495,6 @@ func (*CallEvent_AgentStarted) isCallEvent_Event() {}
 func (*CallEvent_AgentEnded) isCallEvent_Event() {}
 
 func (*CallEvent_AgentFailed) isCallEvent_Event() {}
-
-func (*CallEvent_AgentInterrupted) isCallEvent_Event() {}
 
 func (*CallEvent_AgentSaid) isCallEvent_Event() {}
 
@@ -1048,42 +1032,6 @@ func (x *AgentFailed) GetMessage() string {
 	return ""
 }
 
-type AgentInterrupted struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AgentInterrupted) Reset() {
-	*x = AgentInterrupted{}
-	mi := &file_calls_v1_events_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentInterrupted) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentInterrupted) ProtoMessage() {}
-
-func (x *AgentInterrupted) ProtoReflect() protoreflect.Message {
-	mi := &file_calls_v1_events_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentInterrupted.ProtoReflect.Descriptor instead.
-func (*AgentInterrupted) Descriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{12}
-}
-
 type AgentSaid struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
@@ -1093,7 +1041,7 @@ type AgentSaid struct {
 
 func (x *AgentSaid) Reset() {
 	*x = AgentSaid{}
-	mi := &file_calls_v1_events_proto_msgTypes[13]
+	mi := &file_calls_v1_events_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1105,7 +1053,7 @@ func (x *AgentSaid) String() string {
 func (*AgentSaid) ProtoMessage() {}
 
 func (x *AgentSaid) ProtoReflect() protoreflect.Message {
-	mi := &file_calls_v1_events_proto_msgTypes[13]
+	mi := &file_calls_v1_events_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1118,7 +1066,7 @@ func (x *AgentSaid) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSaid.ProtoReflect.Descriptor instead.
 func (*AgentSaid) Descriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{13}
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AgentSaid) GetText() string {
@@ -1137,7 +1085,7 @@ type AgentHeard struct {
 
 func (x *AgentHeard) Reset() {
 	*x = AgentHeard{}
-	mi := &file_calls_v1_events_proto_msgTypes[14]
+	mi := &file_calls_v1_events_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1149,7 +1097,7 @@ func (x *AgentHeard) String() string {
 func (*AgentHeard) ProtoMessage() {}
 
 func (x *AgentHeard) ProtoReflect() protoreflect.Message {
-	mi := &file_calls_v1_events_proto_msgTypes[14]
+	mi := &file_calls_v1_events_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1162,7 +1110,7 @@ func (x *AgentHeard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentHeard.ProtoReflect.Descriptor instead.
 func (*AgentHeard) Descriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{14}
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AgentHeard) GetText() string {
@@ -1176,7 +1124,7 @@ var File_calls_v1_events_proto protoreflect.FileDescriptor
 
 const file_calls_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x15calls/v1/events.proto\x12\bcalls.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xda\a\n" +
+	"\x15calls/v1/events.proto\x12\bcalls.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8f\a\n" +
 	"\tCallEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\tR\x06callId\x12;\n" +
@@ -1196,8 +1144,7 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\ragent_started\x18\x11 \x01(\v2\x16.calls.v1.AgentStartedH\x00R\fagentStarted\x127\n" +
 	"\vagent_ended\x18\x12 \x01(\v2\x14.calls.v1.AgentEndedH\x00R\n" +
 	"agentEnded\x12:\n" +
-	"\fagent_failed\x18\x13 \x01(\v2\x15.calls.v1.AgentFailedH\x00R\vagentFailed\x12I\n" +
-	"\x11agent_interrupted\x18\x14 \x01(\v2\x1a.calls.v1.AgentInterruptedH\x00R\x10agentInterrupted\x124\n" +
+	"\fagent_failed\x18\x13 \x01(\v2\x15.calls.v1.AgentFailedH\x00R\vagentFailed\x124\n" +
 	"\n" +
 	"agent_said\x18\x15 \x01(\v2\x13.calls.v1.AgentSaidH\x00R\tagentSaid\x127\n" +
 	"\vagent_heard\x18\x16 \x01(\v2\x14.calls.v1.AgentHeardH\x00R\n" +
@@ -1232,8 +1179,7 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"AgentEnded\";\n" +
 	"\vAgentFailed\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x12\n" +
-	"\x10AgentInterrupted\"\x1f\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x1f\n" +
 	"\tAgentSaid\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\" \n" +
 	"\n" +
@@ -1270,7 +1216,7 @@ func file_calls_v1_events_proto_rawDescGZIP() []byte {
 }
 
 var file_calls_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_calls_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_calls_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_calls_v1_events_proto_goTypes = []any{
 	(Direction)(0),                // 0: calls.v1.Direction
 	(EndedBy)(0),                  // 1: calls.v1.EndedBy
@@ -1288,13 +1234,12 @@ var file_calls_v1_events_proto_goTypes = []any{
 	(*AgentStarted)(nil),          // 13: calls.v1.AgentStarted
 	(*AgentEnded)(nil),            // 14: calls.v1.AgentEnded
 	(*AgentFailed)(nil),           // 15: calls.v1.AgentFailed
-	(*AgentInterrupted)(nil),      // 16: calls.v1.AgentInterrupted
-	(*AgentSaid)(nil),             // 17: calls.v1.AgentSaid
-	(*AgentHeard)(nil),            // 18: calls.v1.AgentHeard
-	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*AgentSaid)(nil),             // 16: calls.v1.AgentSaid
+	(*AgentHeard)(nil),            // 17: calls.v1.AgentHeard
+	(*timestamppb.Timestamp)(nil), // 18: google.protobuf.Timestamp
 }
 var file_calls_v1_events_proto_depIdxs = []int32{
-	19, // 0: calls.v1.CallEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	18, // 0: calls.v1.CallEvent.occurred_at:type_name -> google.protobuf.Timestamp
 	5,  // 1: calls.v1.CallEvent.call_started:type_name -> calls.v1.CallStarted
 	6,  // 2: calls.v1.CallEvent.call_answered:type_name -> calls.v1.CallAnswered
 	7,  // 3: calls.v1.CallEvent.call_ended:type_name -> calls.v1.CallEnded
@@ -1306,18 +1251,17 @@ var file_calls_v1_events_proto_depIdxs = []int32{
 	13, // 9: calls.v1.CallEvent.agent_started:type_name -> calls.v1.AgentStarted
 	14, // 10: calls.v1.CallEvent.agent_ended:type_name -> calls.v1.AgentEnded
 	15, // 11: calls.v1.CallEvent.agent_failed:type_name -> calls.v1.AgentFailed
-	16, // 12: calls.v1.CallEvent.agent_interrupted:type_name -> calls.v1.AgentInterrupted
-	17, // 13: calls.v1.CallEvent.agent_said:type_name -> calls.v1.AgentSaid
-	18, // 14: calls.v1.CallEvent.agent_heard:type_name -> calls.v1.AgentHeard
-	0,  // 15: calls.v1.CallStarted.direction:type_name -> calls.v1.Direction
-	1,  // 16: calls.v1.CallEnded.ended_by:type_name -> calls.v1.EndedBy
-	2,  // 17: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
-	3,  // 18: calls.v1.AgentStarted.provider:type_name -> calls.v1.Provider
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	16, // 12: calls.v1.CallEvent.agent_said:type_name -> calls.v1.AgentSaid
+	17, // 13: calls.v1.CallEvent.agent_heard:type_name -> calls.v1.AgentHeard
+	0,  // 14: calls.v1.CallStarted.direction:type_name -> calls.v1.Direction
+	1,  // 15: calls.v1.CallEnded.ended_by:type_name -> calls.v1.EndedBy
+	2,  // 16: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
+	3,  // 17: calls.v1.AgentStarted.provider:type_name -> calls.v1.Provider
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_calls_v1_events_proto_init() }
@@ -1337,7 +1281,6 @@ func file_calls_v1_events_proto_init() {
 		(*CallEvent_AgentStarted)(nil),
 		(*CallEvent_AgentEnded)(nil),
 		(*CallEvent_AgentFailed)(nil),
-		(*CallEvent_AgentInterrupted)(nil),
 		(*CallEvent_AgentSaid)(nil),
 		(*CallEvent_AgentHeard)(nil),
 	}
@@ -1347,7 +1290,7 @@ func file_calls_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calls_v1_events_proto_rawDesc), len(file_calls_v1_events_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   15,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -51,11 +51,6 @@ func TestRecorderPublishesEachEvent(t *testing.T) {
 			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_AgentFailed{AgentFailed: &callsv1.AgentFailed{Message: "agent unavailable"}}},
 		},
 		{
-			name:     "caller interrupts",
-			publish:  func(r *recorder) { r.PublishAgentInterrupted() },
-			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_AgentInterrupted{AgentInterrupted: &callsv1.AgentInterrupted{}}},
-		},
-		{
 			name:     "agent sends digits",
 			publish:  func(r *recorder) { r.PublishDtmfSent("1#") },
 			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_DtmfSent{DtmfSent: &callsv1.DtmfSent{Digits: "1#"}}},

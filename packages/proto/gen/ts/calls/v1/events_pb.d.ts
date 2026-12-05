@@ -101,12 +101,6 @@ export declare type CallEvent = Message<"calls.v1.CallEvent"> & {
     case: "agentFailed";
   } | {
     /**
-     * @generated from field: calls.v1.AgentInterrupted agent_interrupted = 20;
-     */
-    value: AgentInterrupted;
-    case: "agentInterrupted";
-  } | {
-    /**
      * @generated from field: calls.v1.AgentSaid agent_said = 21;
      */
     value: AgentSaid;
@@ -332,18 +326,6 @@ export declare type AgentFailed = Message<"calls.v1.AgentFailed"> & {
  * Use `create(AgentFailedSchema)` to create a new message.
  */
 export declare const AgentFailedSchema: GenMessage<AgentFailed>;
-
-/**
- * @generated from message calls.v1.AgentInterrupted
- */
-export declare type AgentInterrupted = Message<"calls.v1.AgentInterrupted"> & {
-};
-
-/**
- * Describes the message calls.v1.AgentInterrupted.
- * Use `create(AgentInterruptedSchema)` to create a new message.
- */
-export declare const AgentInterruptedSchema: GenMessage<AgentInterrupted>;
 
 /**
  * @generated from message calls.v1.AgentSaid

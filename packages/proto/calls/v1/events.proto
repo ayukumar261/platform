@@ -21,7 +21,6 @@ message CallEvent {
     AgentStarted agent_started = 17;
     AgentEnded agent_ended = 18;
     AgentFailed agent_failed = 19;
-    AgentInterrupted agent_interrupted = 20;
     AgentSaid agent_said = 21;
     AgentHeard agent_heard = 22;
   }
@@ -75,8 +74,6 @@ message AgentFailed {
   string code = 1;
   string message = 2;
 }
-
-message AgentInterrupted {}
 
 message AgentSaid {
   string text = 1;

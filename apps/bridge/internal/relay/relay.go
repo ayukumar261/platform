@@ -29,7 +29,6 @@ type Recorder interface {
 	PublishAgentStarted(sessionID string)
 	PublishAgentSaid(text string)
 	PublishAgentHeard(text string)
-	PublishAgentInterrupted()
 	PublishDtmfSent(digits string)
 	PublishAgentEnded()
 	PublishAgentFailed(err error)
@@ -162,11 +161,7 @@ func handle(ctx context.Context, call telephony.Call, event agents.Event, record
 	case agents.AudioOutput:
 		return call.WriteAudio(ctx, event.Audio)
 	case agents.ClearAudio:
-		if err := call.ClearAudio(ctx); err != nil {
-			return err
-		}
-		recorder.PublishAgentInterrupted()
-		return nil
+		return call.ClearAudio(ctx)
 	case agents.SendDTMF:
 		if err := call.SendDTMF(ctx, event.Digits); err != nil {
 			return err

@@ -245,11 +245,6 @@ func (r *fakeRecorder) PublishAgentHeard(text string) {
 	r.published = append(r.published, "agent_heard "+text)
 }
 
-// PublishAgentInterrupted records the event.
-func (r *fakeRecorder) PublishAgentInterrupted() {
-	r.published = append(r.published, "agent_interrupted")
-}
-
 // PublishDtmfSent records the event with the digits.
 //
 // Parameters:
@@ -328,7 +323,6 @@ func TestConnectPublishesConversation(t *testing.T) {
 		"agent_started " + testSessionID,
 		"agent_said Hi",
 		"agent_heard Hello",
-		"agent_interrupted",
 		"dtmf_sent 1#",
 		"agent_ended",
 	}
