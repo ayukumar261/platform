@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	// Internal
+	"bridge/internal/telephony"
+
 	// LiveKit
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
@@ -18,7 +21,10 @@ import (
 )
 
 // Constants
-const testTrunkID = "ST_test"
+const (
+	testTrunkID = "ST_test"
+	testRuleID  = "SDR_test"
+)
 
 type fakeLiveKit struct {
 	t             *testing.T
@@ -86,8 +92,27 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		request.DispatchRule.SipDispatchRuleId = testRuleID
 		f.dispatchRules = append(f.dispatchRules, request.DispatchRule)
 		response = request.DispatchRule
+	case "UpdateSIPDispatchRule":
+		request := &livekit.UpdateSIPDispatchRuleRequest{}
+		if err := proto.Unmarshal(body, request); err != nil {
+			f.t.Error(err)
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		for _, rule := range f.dispatchRules {
+			if rule.SipDispatchRuleId == request.SipDispatchRuleId {
+				rule.Rule = request.GetUpdate().GetRule()
+				response = rule
+				break
+			}
+		}
+		if response == nil {
+			http.NotFound(w, r)
+			return
+		}
 	default:
 		http.NotFound(w, r)
 		return
@@ -114,6 +139,23 @@ func existingTrunks() []*livekit.SIPInboundTrunkInfo {
 		SipTrunkId: testTrunkID,
 		Name:       trunkName,
 		Numbers:    []string{phoneNumber},
+	}}
+}
+
+// existingDispatchRules returns the inbound rule with the given room prefix.
+//
+// Parameters:
+//   - prefix: the start of each call room's name
+//
+// Returns:
+//   - the rules as LiveKit lists them
+func existingDispatchRules(prefix string) []*livekit.SIPDispatchRuleInfo {
+	return []*livekit.SIPDispatchRuleInfo{{
+		SipDispatchRuleId: testRuleID,
+		Name:              dispatchRuleName,
+		Rule: &livekit.SIPDispatchRule{Rule: &livekit.SIPDispatchRule_DispatchRuleIndividual{
+			DispatchRuleIndividual: &livekit.SIPDispatchRuleIndividual{RoomPrefix: prefix},
+		}},
 	}}
 }
 
@@ -156,15 +198,15 @@ func TestSetupCreatesTrunkAndDispatchRule(t *testing.T) {
 	if rule.Name != dispatchRuleName || !slices.Equal(rule.TrunkIds, []string{testTrunkID}) {
 		t.Errorf("unexpected dispatch rule: %v", rule)
 	}
-	if prefix := rule.Rule.GetDispatchRuleIndividual().GetRoomPrefix(); prefix != roomPrefix {
-		t.Errorf("expected room prefix %q, got %q", roomPrefix, prefix)
+	if prefix := rule.Rule.GetDispatchRuleIndividual().GetRoomPrefix(); prefix != telephony.RoomPrefix {
+		t.Errorf("expected room prefix %q, got %q", telephony.RoomPrefix, prefix)
 	}
 }
 
 func TestSetupKeepsExistingTrunkAndDispatchRule(t *testing.T) {
 	fake := &fakeLiveKit{
 		trunks:        existingTrunks(),
-		dispatchRules: []*livekit.SIPDispatchRuleInfo{{Name: dispatchRuleName}},
+		dispatchRules: existingDispatchRules(telephony.RoomPrefix),
 	}
 	if err := setup(t, fake); err != nil {
 		t.Fatal(err)
@@ -176,6 +218,24 @@ func TestSetupKeepsExistingTrunkAndDispatchRule(t *testing.T) {
 	}
 }
 
+func TestSetupReplacesOldRoomPrefix(t *testing.T) {
+	fake := &fakeLiveKit{
+		trunks:        existingTrunks(),
+		dispatchRules: existingDispatchRules("call-"),
+	}
+	if err := setup(t, fake); err != nil {
+		t.Fatal(err)
+	}
+
+	expected := []string{"ListSIPInboundTrunk", "ListSIPDispatchRule", "UpdateSIPDispatchRule"}
+	if !slices.Equal(fake.calls, expected) {
+		t.Fatalf("expected calls %v, got %v", expected, fake.calls)
+	}
+	if prefix := fake.dispatchRules[0].Rule.GetDispatchRuleIndividual().GetRoomPrefix(); prefix != telephony.RoomPrefix {
+		t.Errorf("expected room prefix %q, got %q", telephony.RoomPrefix, prefix)
+	}
+}
+
 func TestSetupReplacesOldTrunkNumber(t *testing.T) {
 	fake := &fakeLiveKit{
 		trunks: []*livekit.SIPInboundTrunkInfo{{
@@ -183,7 +243,7 @@ func TestSetupReplacesOldTrunkNumber(t *testing.T) {
 			Name:       trunkName,
 			Numbers:    []string{"+17627013110"},
 		}},
-		dispatchRules: []*livekit.SIPDispatchRuleInfo{{Name: dispatchRuleName}},
+		dispatchRules: existingDispatchRules(telephony.RoomPrefix),
 	}
 	if err := setup(t, fake); err != nil {
 		t.Fatal(err)

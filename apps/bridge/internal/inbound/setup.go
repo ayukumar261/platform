@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"slices"
 
+	// Internal
+	"bridge/internal/telephony"
+
 	// LiveKit
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
@@ -15,7 +18,6 @@ import (
 const (
 	trunkName        = "inbound"
 	dispatchRuleName = "inbound"
-	roomPrefix       = "call-"
 
 	// TODO: Remove for PostgreSQL-backed phone numbers
 	phoneNumber = "+16692011081"
@@ -26,7 +28,7 @@ const (
 //
 // The steps are:
 //  1. Find inbound trunk, or create it if missing, and give it phoneNumber.
-//  2. Find dispatch rule, or create it if missing.
+//  2. Find dispatch rule, or create it if missing, and give it telephony.RoomPrefix.
 //
 // The order matters because the dispatch rule refers to the trunk by its ID.
 //
@@ -110,12 +112,13 @@ func ensureTrunk(ctx context.Context, sipClient *lksdk.SIPClient) (string, error
 	return created.SipTrunkId, nil
 }
 
-// ensureDispatchRule creates the dispatch rule for the trunk with the given
-// ID, unless LiveKit already has one.
+// ensureDispatchRule makes sure LiveKit has a dispatch rule for the trunk with
+// the given ID.
 //
 // The rule is recognised by its name, "inbound". It puts each call in a new
-// room whose name starts with "call-", so two participants never end up in
-// the same room.
+// room whose name starts with telephony.RoomPrefix, so two participants never
+// end up in the same room and the webhook can tell which rooms carry calls.
+// An existing rule with another prefix gets the new one.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out
@@ -123,8 +126,8 @@ func ensureTrunk(ctx context.Context, sipClient *lksdk.SIPClient) (string, error
 //   - trunkID: the ID of the trunk whose calls the rule applies to
 //
 // Returns:
-//   - nil when the rule exists, whether it was found or created
-//   - an error if LiveKit cannot be reached or rejects a request
+//   - nil when the rule exists with telephony.RoomPrefix
+//   - an error if the rule shares rooms between calls, or LiveKit rejects a request
 func ensureDispatchRule(ctx context.Context, sipClient *lksdk.SIPClient, trunkID string) error {
 	// Ask LiveKit for every dispatch rule
 	existing, err := sipClient.ListSIPDispatchRule(ctx, &livekit.ListSIPDispatchRuleRequest{})
@@ -132,11 +135,26 @@ func ensureDispatchRule(ctx context.Context, sipClient *lksdk.SIPClient, trunkID
 		return err
 	}
 
-	// Stop if the rule already exists
+	// Give the existing rule the room prefix, if it needs it
 	for _, rule := range existing.Items {
-		if rule.Name == dispatchRuleName {
+		if rule.Name != dispatchRuleName {
+			continue
+		}
+		individual := rule.Rule.GetDispatchRuleIndividual()
+		if individual == nil {
+			return fmt.Errorf("dispatch rule %q must put each call in its own room", rule.Name)
+		}
+		if individual.RoomPrefix == telephony.RoomPrefix {
 			return nil
 		}
+		individual.RoomPrefix = telephony.RoomPrefix
+		_, err := sipClient.UpdateSIPDispatchRule(ctx, &livekit.UpdateSIPDispatchRuleRequest{
+			SipDispatchRuleId: rule.SipDispatchRuleId,
+			Action: &livekit.UpdateSIPDispatchRuleRequest_Update{
+				Update: &livekit.SIPDispatchRuleUpdate{Rule: rule.Rule},
+			},
+		})
+		return err
 	}
 
 	// Create a rule that puts each call in its own room
@@ -147,7 +165,7 @@ func ensureDispatchRule(ctx context.Context, sipClient *lksdk.SIPClient, trunkID
 			Rule: &livekit.SIPDispatchRule{
 				Rule: &livekit.SIPDispatchRule_DispatchRuleIndividual{
 					DispatchRuleIndividual: &livekit.SIPDispatchRuleIndividual{
-						RoomPrefix: roomPrefix,
+						RoomPrefix: telephony.RoomPrefix,
 					},
 				},
 			},

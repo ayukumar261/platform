@@ -3,7 +3,6 @@ package inbound
 import (
 	// Standard Library
 	"net/http"
-	"strings"
 
 	// Internal
 	"bridge/internal/httperror"
@@ -47,7 +46,7 @@ func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest)) http.
 		participant := event.GetParticipant()
 		if event.GetEvent() == webhook.EventParticipantJoined &&
 			participant.GetKind() == livekit.ParticipantInfo_SIP &&
-			strings.HasPrefix(room, roomPrefix) {
+			telephony.CallID(room) != "" {
 			answer(telephony.InboundRequest{RoomName: room, ParticipantIdentity: participant.GetIdentity()})
 		}
 		return nil

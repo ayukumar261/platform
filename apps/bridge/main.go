@@ -95,7 +95,7 @@ func main() {
 	var answering sync.WaitGroup
 	answer := func(request telephony.InboundRequest) {
 		answering.Go(func() {
-			logger := slog.With("direction", telephony.Inbound, "room", request.RoomName)
+			logger := slog.With("direction", telephony.Inbound, "call_id", telephony.CallID(request.RoomName))
 			logger.Info("Call started")
 			if err := bridge.Answer(running, request); err != nil {
 				logger.Error("Call failed", "error", err)
@@ -107,7 +107,7 @@ func main() {
 
 	// Place each accepted outbound call, which the handler runs in the background
 	outgoing := outbound.NewHandler(running, configuration.BridgeAPIToken, func(ctx context.Context, request outbound.Request) {
-		logger := slog.With("direction", telephony.Outbound, "call_id", request.CallID, "provider", request.Provider, "provider_agent_id", request.ProviderAgentID)
+		logger := slog.With("direction", telephony.Outbound, "call_id", telephony.CallID(request.RoomName), "provider", request.Provider, "provider_agent_id", request.ProviderAgentID)
 		logger.Info("Call started")
 		if err := bridge.Dial(ctx, "twilio", request); err != nil {
 			logger.Error("Call failed", "error", err)

@@ -87,7 +87,7 @@ func (b *Bridge) Dial(ctx context.Context, carrier string, request outbound.Requ
 	call, err := b.calls.DialOutbound(setup, telephony.OutboundRequest{
 		TrunkID:  trunkID,
 		To:       request.To,
-		RoomName: "outbound-" + request.CallID,
+		RoomName: request.RoomName,
 	})
 	cancel()
 	if err != nil {

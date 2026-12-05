@@ -82,19 +82,19 @@ func phoneJoined(roomName string) *livekit.WebhookEvent {
 }
 
 func TestWebhookAnswersPhoneInCallRoom(t *testing.T) {
-	status, answered := sendWebhook(t, phoneJoined("call-test"), testAPISecret)
+	status, answered := sendWebhook(t, phoneJoined("call_test"), testAPISecret)
 
 	if status != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", status)
 	}
-	expected := telephony.InboundRequest{RoomName: "call-test", ParticipantIdentity: "sip_caller"}
+	expected := telephony.InboundRequest{RoomName: "call_test", ParticipantIdentity: "sip_caller"}
 	if len(answered) != 1 || answered[0] != expected {
 		t.Fatalf("expected to answer %+v, got %+v", expected, answered)
 	}
 }
 
 func TestWebhookIgnoresAgentJoining(t *testing.T) {
-	event := phoneJoined("call-test")
+	event := phoneJoined("call_test")
 	event.Participant.Kind = livekit.ParticipantInfo_STANDARD
 
 	if _, answered := sendWebhook(t, event, testAPISecret); len(answered) != 0 {
@@ -109,7 +109,7 @@ func TestWebhookIgnoresPhoneInOtherRoom(t *testing.T) {
 }
 
 func TestWebhookIgnoresOtherEvents(t *testing.T) {
-	event := phoneJoined("call-test")
+	event := phoneJoined("call_test")
 	event.Event = webhook.EventParticipantLeft
 
 	if _, answered := sendWebhook(t, event, testAPISecret); len(answered) != 0 {
@@ -118,7 +118,7 @@ func TestWebhookIgnoresOtherEvents(t *testing.T) {
 }
 
 func TestWebhookRejectsWrongSignature(t *testing.T) {
-	status, answered := sendWebhook(t, phoneJoined("call-test"), "wrong-secret")
+	status, answered := sendWebhook(t, phoneJoined("call_test"), "wrong-secret")
 
 	if status != http.StatusUnauthorized {
 		t.Fatalf("expected status 401, got %d", status)
@@ -160,7 +160,7 @@ func TestWebhookLogsRejectedSignature(t *testing.T) {
 	logs := captureLogs(t)
 
 	// Sign with a secret that the bridge does not hold
-	status, answered := sendWebhook(t, phoneJoined("call-test"), "other-secret")
+	status, answered := sendWebhook(t, phoneJoined("call_test"), "other-secret")
 	if status != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", status)
 	}

@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	// Internal
+	"bridge/internal/telephony"
+
 	// UUID
 	"github.com/google/uuid"
 )
@@ -67,9 +70,9 @@ func TestHandlerAcceptsCallAndKeepsItAfterRequestEnds(t *testing.T) {
 	}
 	select {
 	case call := <-started:
-		expected := Request{CallID: accepted.CallID, To: "+15551234567", Provider: "cartesia", ProviderAgentID: "agent_123"}
-		if call != expected {
-			t.Fatalf("unexpected dial request: %+v", call)
+		expected := Request{RoomName: call.RoomName, To: "+15551234567", Provider: "cartesia", ProviderAgentID: "agent_123"}
+		if call != expected || !strings.HasPrefix(call.RoomName, "call_+15551234567_") || telephony.CallID(call.RoomName) != accepted.CallID {
+			t.Fatalf("unexpected dial request for call %s: %+v", accepted.CallID, call)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("accepted call did not start")
@@ -193,7 +196,7 @@ func TestHandlerAssignsDistinctIDs(t *testing.T) {
 	var ids []string
 	handler := NewHandler(t.Context(), "test-bridge-token", func(_ context.Context, request Request) {
 		mu.Lock()
-		ids = append(ids, request.CallID)
+		ids = append(ids, telephony.CallID(request.RoomName))
 		mu.Unlock()
 	})
 	for range 2 {

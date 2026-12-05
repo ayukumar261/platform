@@ -91,7 +91,7 @@ export class BridgeClient implements Bridge {
       body === null ||
       !("callId" in body) ||
       typeof body.callId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
         body.callId,
       )
     ) {

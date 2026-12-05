@@ -9,6 +9,9 @@ import (
 	"io"
 	"sync"
 
+	// Internal
+	"bridge/internal/telephony"
+
 	// UUID
 	"github.com/google/uuid"
 
@@ -93,7 +96,7 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName, phoneIdenti
 		APIKey:              apiKey,
 		APISecret:           apiSecret,
 		RoomName:            roomName,
-		ParticipantIdentity: "agent-" + uuid.NewString(),
+		ParticipantIdentity: telephony.AgentIdentityPrefix + uuid.NewString(),
 	})
 	if err != nil {
 		output.Close()

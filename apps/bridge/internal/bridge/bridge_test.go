@@ -81,13 +81,13 @@ func (c fakeCall) End(ctx context.Context) error {
 	return c.end(ctx)
 }
 
-func TestDialUsesTwilioAndPreservesAcceptedCallID(t *testing.T) {
+func TestDialUsesTwilioAndTheAcceptedRoom(t *testing.T) {
 	failed := errors.New("dial failed")
 	dials := 0
 	calls := fakeCalls{
 		dial: func(_ context.Context, request telephony.OutboundRequest) (telephony.Call, error) {
 			dials++
-			expected := telephony.OutboundRequest{TrunkID: "ST_twilio", To: "+15551234567", RoomName: "outbound-test-call"}
+			expected := telephony.OutboundRequest{TrunkID: "ST_twilio", To: "+15551234567", RoomName: "call_+15551234567_aB3xYz9QkLmN"}
 			if request != expected {
 				t.Fatalf("unexpected outbound request: %+v", request)
 			}
@@ -95,7 +95,7 @@ func TestDialUsesTwilioAndPreservesAcceptedCallID(t *testing.T) {
 		},
 	}
 	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"})
-	request := outbound.Request{CallID: "test-call", To: "+15551234567", Provider: "test", ProviderAgentID: "outbound-agent"}
+	request := outbound.Request{RoomName: "call_+15551234567_aB3xYz9QkLmN", To: "+15551234567", Provider: "test", ProviderAgentID: "outbound-agent"}
 	if err := bridge.Dial(t.Context(), "twilio", request); !errors.Is(err, failed) {
 		t.Fatalf("expected the dial failure, got %v", err)
 	}
@@ -125,7 +125,7 @@ func TestDialRejectsUnknownProviderBeforeDialing(t *testing.T) {
 		},
 	}
 	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"})
-	request := outbound.Request{CallID: "test-call", To: "+15551234567", Provider: "unknown", ProviderAgentID: "outbound-agent"}
+	request := outbound.Request{RoomName: "call_+15551234567_aB3xYz9QkLmN", To: "+15551234567", Provider: "unknown", ProviderAgentID: "outbound-agent"}
 	if err := bridge.Dial(t.Context(), "twilio", request); err == nil {
 		t.Fatal("expected an error for an unknown provider")
 	}
@@ -175,7 +175,7 @@ func TestCallsUseMatchingAgentAndHangUpIfAgentSetupFails(t *testing.T) {
 			if direction == "inbound" {
 				err = bridge.Answer(t.Context(), incoming)
 			} else {
-				err = bridge.Dial(t.Context(), "twilio", outbound.Request{CallID: "test-call", To: "+15551234567", Provider: "test", ProviderAgentID: "outbound-agent"})
+				err = bridge.Dial(t.Context(), "twilio", outbound.Request{RoomName: "call_+15551234567_aB3xYz9QkLmN", To: "+15551234567", Provider: "test", ProviderAgentID: "outbound-agent"})
 			}
 			if !errors.Is(err, failed) || !ended {
 				t.Fatalf("expected an agent failure and hangup, got %v, ended=%v", err, ended)

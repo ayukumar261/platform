@@ -20,6 +20,7 @@ const REQUEST = {
   providerAgentId: "agent_123",
 };
 const BRIDGE_API_TOKEN = "private-token";
+const BRIDGE_CALL_ID = "20bcefc3-f22d-5e65-a10c-ab17eb921376";
 
 /**
  * listen serves a test handler on an unused local port.
@@ -70,6 +71,18 @@ test("failed bridge responses are mapped without leaking bodies or retrying", as
   }
 });
 
+test("accepted calls return the bridge's call ID", async (t) => {
+  const url = await listen(t, (req, res) => {
+    req.resume();
+    res.writeHead(202, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ callId: BRIDGE_CALL_ID }));
+  });
+  assert.deepEqual(
+    await new BridgeClient(url, BRIDGE_API_TOKEN).createCall(REQUEST),
+    { callId: BRIDGE_CALL_ID },
+  );
+});
+
 test("invalid acceptance replies cannot become successful API responses", async (t) => {
   for (const body of [
     "not JSON",
@@ -77,6 +90,7 @@ test("invalid acceptance replies cannot become successful API responses", async 
     "{}",
     '{"callId":"wrong"}',
     '{"callId":123}',
+    '{"callId":"7f89fb58-646e-44f1-b91c-a430c06bc912"}',
   ]) {
     let requests = 0;
     const url = await listen(t, (req, res) => {

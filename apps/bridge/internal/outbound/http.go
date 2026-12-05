@@ -16,16 +16,14 @@ import (
 
 	// Internal
 	"bridge/internal/httperror"
-
-	// UUID
-	"github.com/google/uuid"
+	"bridge/internal/telephony"
 )
 
 // Configuration
 var phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{1,14}$`)
 
 type Request struct {
-	CallID          string
+	RoomName        string
 	To              string
 	Provider        string
 	ProviderAgentID string
@@ -144,7 +142,7 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	// Register the call before replying or allowing shutdown to wait
-	request := Request{CallID: uuid.NewString(), To: body.To, Provider: body.Provider, ProviderAgentID: body.ProviderAgentID}
+	request := Request{RoomName: telephony.RoomName(body.To), To: body.To, Provider: body.Provider, ProviderAgentID: body.ProviderAgentID}
 	h.mu.Lock()
 	if h.closing || h.running.Err() != nil {
 		h.mu.Unlock()
@@ -153,8 +151,8 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 	h.calls.Go(func() { h.dial(h.running, request) })
 	h.mu.Unlock()
 
-	// Return the ID used in the room name and bridge logs
-	writeJSON(w, http.StatusAccepted, map[string]string{"callId": request.CallID})
+	// Return the call ID that the bridge's logs and events use
+	writeJSON(w, http.StatusAccepted, map[string]string{"callId": telephony.CallID(request.RoomName)})
 	return nil
 }
 
