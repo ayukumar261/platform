@@ -24,7 +24,6 @@ message CallEvent {
     AgentInterrupted agent_interrupted = 20;
     AgentSaid agent_said = 21;
     AgentHeard agent_heard = 22;
-    ToolCalled tool_called = 23;
   }
 }
 
@@ -85,12 +84,6 @@ message AgentSaid {
 
 message AgentHeard {
   string text = 1;
-}
-
-message ToolCalled {
-  string name = 1;
-  string arguments = 2;
-  ParticipantKind participant_kind = 3;
 }
 
 enum Direction {

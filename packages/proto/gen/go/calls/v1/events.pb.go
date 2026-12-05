@@ -239,7 +239,6 @@ type CallEvent struct {
 	//	*CallEvent_AgentInterrupted
 	//	*CallEvent_AgentSaid
 	//	*CallEvent_AgentHeard
-	//	*CallEvent_ToolCalled
 	Event         isCallEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -429,15 +428,6 @@ func (x *CallEvent) GetAgentHeard() *AgentHeard {
 	return nil
 }
 
-func (x *CallEvent) GetToolCalled() *ToolCalled {
-	if x != nil {
-		if x, ok := x.Event.(*CallEvent_ToolCalled); ok {
-			return x.ToolCalled
-		}
-	}
-	return nil
-}
-
 type isCallEvent_Event interface {
 	isCallEvent_Event()
 }
@@ -498,10 +488,6 @@ type CallEvent_AgentHeard struct {
 	AgentHeard *AgentHeard `protobuf:"bytes,22,opt,name=agent_heard,json=agentHeard,proto3,oneof"`
 }
 
-type CallEvent_ToolCalled struct {
-	ToolCalled *ToolCalled `protobuf:"bytes,23,opt,name=tool_called,json=toolCalled,proto3,oneof"`
-}
-
 func (*CallEvent_CallStarted) isCallEvent_Event() {}
 
 func (*CallEvent_CallAnswered) isCallEvent_Event() {}
@@ -529,8 +515,6 @@ func (*CallEvent_AgentInterrupted) isCallEvent_Event() {}
 func (*CallEvent_AgentSaid) isCallEvent_Event() {}
 
 func (*CallEvent_AgentHeard) isCallEvent_Event() {}
-
-func (*CallEvent_ToolCalled) isCallEvent_Event() {}
 
 type CallStarted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1188,71 +1172,11 @@ func (x *AgentHeard) GetText() string {
 	return ""
 }
 
-type ToolCalled struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Name            string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Arguments       string                 `protobuf:"bytes,2,opt,name=arguments,proto3" json:"arguments,omitempty"`
-	ParticipantKind ParticipantKind        `protobuf:"varint,3,opt,name=participant_kind,json=participantKind,proto3,enum=calls.v1.ParticipantKind" json:"participant_kind,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *ToolCalled) Reset() {
-	*x = ToolCalled{}
-	mi := &file_calls_v1_events_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ToolCalled) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ToolCalled) ProtoMessage() {}
-
-func (x *ToolCalled) ProtoReflect() protoreflect.Message {
-	mi := &file_calls_v1_events_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ToolCalled.ProtoReflect.Descriptor instead.
-func (*ToolCalled) Descriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *ToolCalled) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ToolCalled) GetArguments() string {
-	if x != nil {
-		return x.Arguments
-	}
-	return ""
-}
-
-func (x *ToolCalled) GetParticipantKind() ParticipantKind {
-	if x != nil {
-		return x.ParticipantKind
-	}
-	return ParticipantKind_PARTICIPANT_KIND_UNSPECIFIED
-}
-
 var File_calls_v1_events_proto protoreflect.FileDescriptor
 
 const file_calls_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x15calls/v1/events.proto\x12\bcalls.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x93\b\n" +
+	"\x15calls/v1/events.proto\x12\bcalls.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xda\a\n" +
 	"\tCallEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\acall_id\x18\x02 \x01(\tR\x06callId\x12;\n" +
@@ -1277,9 +1201,7 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"agent_said\x18\x15 \x01(\v2\x13.calls.v1.AgentSaidH\x00R\tagentSaid\x127\n" +
 	"\vagent_heard\x18\x16 \x01(\v2\x14.calls.v1.AgentHeardH\x00R\n" +
-	"agentHeard\x127\n" +
-	"\vtool_called\x18\x17 \x01(\v2\x14.calls.v1.ToolCalledH\x00R\n" +
-	"toolCalledB\a\n" +
+	"agentHeardB\a\n" +
 	"\x05event\"d\n" +
 	"\vCallStarted\x121\n" +
 	"\tdirection\x18\x01 \x01(\x0e2\x13.calls.v1.DirectionR\tdirection\x12\x12\n" +
@@ -1316,12 +1238,7 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\x04text\x18\x01 \x01(\tR\x04text\" \n" +
 	"\n" +
 	"AgentHeard\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\x84\x01\n" +
-	"\n" +
-	"ToolCalled\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
-	"\targuments\x18\x02 \x01(\tR\targuments\x12D\n" +
-	"\x10participant_kind\x18\x03 \x01(\x0e2\x19.calls.v1.ParticipantKindR\x0fparticipantKind*U\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text*U\n" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11DIRECTION_INBOUND\x10\x01\x12\x16\n" +
@@ -1353,7 +1270,7 @@ func file_calls_v1_events_proto_rawDescGZIP() []byte {
 }
 
 var file_calls_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_calls_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_calls_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_calls_v1_events_proto_goTypes = []any{
 	(Direction)(0),                // 0: calls.v1.Direction
 	(EndedBy)(0),                  // 1: calls.v1.EndedBy
@@ -1374,11 +1291,10 @@ var file_calls_v1_events_proto_goTypes = []any{
 	(*AgentInterrupted)(nil),      // 16: calls.v1.AgentInterrupted
 	(*AgentSaid)(nil),             // 17: calls.v1.AgentSaid
 	(*AgentHeard)(nil),            // 18: calls.v1.AgentHeard
-	(*ToolCalled)(nil),            // 19: calls.v1.ToolCalled
-	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
 }
 var file_calls_v1_events_proto_depIdxs = []int32{
-	20, // 0: calls.v1.CallEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	19, // 0: calls.v1.CallEvent.occurred_at:type_name -> google.protobuf.Timestamp
 	5,  // 1: calls.v1.CallEvent.call_started:type_name -> calls.v1.CallStarted
 	6,  // 2: calls.v1.CallEvent.call_answered:type_name -> calls.v1.CallAnswered
 	7,  // 3: calls.v1.CallEvent.call_ended:type_name -> calls.v1.CallEnded
@@ -1393,17 +1309,15 @@ var file_calls_v1_events_proto_depIdxs = []int32{
 	16, // 12: calls.v1.CallEvent.agent_interrupted:type_name -> calls.v1.AgentInterrupted
 	17, // 13: calls.v1.CallEvent.agent_said:type_name -> calls.v1.AgentSaid
 	18, // 14: calls.v1.CallEvent.agent_heard:type_name -> calls.v1.AgentHeard
-	19, // 15: calls.v1.CallEvent.tool_called:type_name -> calls.v1.ToolCalled
-	0,  // 16: calls.v1.CallStarted.direction:type_name -> calls.v1.Direction
-	1,  // 17: calls.v1.CallEnded.ended_by:type_name -> calls.v1.EndedBy
-	2,  // 18: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
-	3,  // 19: calls.v1.AgentStarted.provider:type_name -> calls.v1.Provider
-	2,  // 20: calls.v1.ToolCalled.participant_kind:type_name -> calls.v1.ParticipantKind
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	0,  // 15: calls.v1.CallStarted.direction:type_name -> calls.v1.Direction
+	1,  // 16: calls.v1.CallEnded.ended_by:type_name -> calls.v1.EndedBy
+	2,  // 17: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
+	3,  // 18: calls.v1.AgentStarted.provider:type_name -> calls.v1.Provider
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_calls_v1_events_proto_init() }
@@ -1426,7 +1340,6 @@ func file_calls_v1_events_proto_init() {
 		(*CallEvent_AgentInterrupted)(nil),
 		(*CallEvent_AgentSaid)(nil),
 		(*CallEvent_AgentHeard)(nil),
-		(*CallEvent_ToolCalled)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1434,7 +1347,7 @@ func file_calls_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calls_v1_events_proto_rawDesc), len(file_calls_v1_events_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   16,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

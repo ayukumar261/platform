@@ -117,12 +117,6 @@ export declare type CallEvent = Message<"calls.v1.CallEvent"> & {
      */
     value: AgentHeard;
     case: "agentHeard";
-  } | {
-    /**
-     * @generated from field: calls.v1.ToolCalled tool_called = 23;
-     */
-    value: ToolCalled;
-    case: "toolCalled";
   } | { case: undefined; value?: undefined };
 };
 
@@ -382,32 +376,6 @@ export declare type AgentHeard = Message<"calls.v1.AgentHeard"> & {
  * Use `create(AgentHeardSchema)` to create a new message.
  */
 export declare const AgentHeardSchema: GenMessage<AgentHeard>;
-
-/**
- * @generated from message calls.v1.ToolCalled
- */
-export declare type ToolCalled = Message<"calls.v1.ToolCalled"> & {
-  /**
-   * @generated from field: string name = 1;
-   */
-  name: string;
-
-  /**
-   * @generated from field: string arguments = 2;
-   */
-  arguments: string;
-
-  /**
-   * @generated from field: calls.v1.ParticipantKind participant_kind = 3;
-   */
-  participantKind: ParticipantKind;
-};
-
-/**
- * Describes the message calls.v1.ToolCalled.
- * Use `create(ToolCalledSchema)` to create a new message.
- */
-export declare const ToolCalledSchema: GenMessage<ToolCalled>;
 
 /**
  * @generated from enum calls.v1.Direction
