@@ -282,6 +282,35 @@ func TestEventsTranslateMessages(t *testing.T) {
 	}
 }
 
+func TestEventsKeepWordsOfTurnCutOffByHangUp(t *testing.T) {
+	provider := fakeCartesia(t, func(conn *websocket.Conn) {
+		if !send(t, conn,
+			map[string]any{"type": "turn_output_text_delta", "role": "assistant", "text": "Hi"},
+			map[string]any{"type": "turn_output_text_delta", "role": "assistant", "text": " there."},
+			map[string]any{"type": "turn_ended", "role": "assistant", "text": "Hi there."},
+			map[string]any{"type": "turn_output_text_delta", "role": "assistant", "text": "Thanks,"},
+			map[string]any{"type": "turn_ended", "role": "user", "text": "Okay"},
+			map[string]any{"type": "turn_output_text_delta", "role": "assistant", "text": " goodbye."},
+		) {
+			return
+		}
+		closeWith(t, conn, websocket.CloseNormalClosure)
+	})
+	session := start(t, provider)
+
+	expected := []agents.Event{
+		{Type: agents.Transcript, Role: agents.Assistant, Text: "Hi there."},
+		{Type: agents.Transcript, Role: agents.User, Text: "Okay"},
+		{Type: agents.Transcript, Role: agents.Assistant, Text: "Thanks, goodbye."},
+	}
+	if events := collect(session); !reflect.DeepEqual(events, expected) {
+		t.Fatalf("expected %+v, got %+v", expected, events)
+	}
+	if err := session.Err(); err != nil {
+		t.Errorf("expected the agent to end the session, got %v", err)
+	}
+}
+
 func TestEventsSkipNonFatalErrors(t *testing.T) {
 	provider := fakeCartesia(t, func(conn *websocket.Conn) {
 		if !send(t, conn, map[string]any{"type": "error", "code": "invalid_event", "fatal": false}) {

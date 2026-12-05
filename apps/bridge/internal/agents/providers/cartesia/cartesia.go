@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -238,11 +239,18 @@ type serverMessage struct {
 func (s *session) read() {
 	defer close(s.events)
 
+	// Collect the agent's words in case it hangs up mid-turn
+	var spoken string
 	for {
 		// Wait for the next message, or note why the connection closed
 		var message serverMessage
 		if err := s.conn.ReadJSON(&message); err != nil {
 			s.err = closeError(err)
+
+			// Publish the agent's words if it hung up mid-turn
+			if text := strings.TrimSpace(spoken); text != "" {
+				s.emit(agents.Event{Type: agents.Transcript, Role: agents.Assistant, Text: text})
+			}
 			return
 		}
 
@@ -255,7 +263,15 @@ func (s *session) read() {
 			event = agents.Event{Type: agents.ClearAudio}
 		case "dtmf_output":
 			event = agents.Event{Type: agents.SendDTMF, Digits: message.Digit}
+		case "turn_output_text_delta":
+			spoken += message.Text
+			continue
 		case "turn_ended":
+			// Prefer the final text over the collected words
+			if message.Role == agents.Assistant {
+				spoken = ""
+			}
+
 			// Skip a turn without words, such as one that only called tools
 			if message.Text == "" {
 				continue
@@ -282,7 +298,6 @@ func (s *session) read() {
 			s.err = fmt.Errorf("Cartesia failed: %s (code %s)", message.Message, message.Code)
 			return
 		default:
-			// Skip other messages
 			continue
 		}
 
