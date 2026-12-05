@@ -113,7 +113,7 @@ func existingTrunks(address string) []*livekit.SIPOutboundTrunkInfo {
 			SipTrunkId: "ST_" + trunkName + "-" + carrier,
 			Name:       trunkName + "-" + carrier,
 			Address:    address,
-			Numbers:    []string{phoneNumber},
+			Numbers:    []string{PhoneNumber},
 			Headers:    map[string]string{"X-Carrier": carrier},
 		})
 	}
@@ -151,7 +151,7 @@ func TestSetupCreatesTrunks(t *testing.T) {
 	}
 	for index, carrier := range carriers {
 		trunk := fake.trunks[index]
-		if trunk.Name != trunkName+"-"+carrier || trunk.Address != testKamailioAddress || !slices.Equal(trunk.Numbers, []string{phoneNumber}) {
+		if trunk.Name != trunkName+"-"+carrier || trunk.Address != testKamailioAddress || !slices.Equal(trunk.Numbers, []string{PhoneNumber}) {
 			t.Errorf("unexpected trunk: %v", trunk)
 		}
 		if !maps.Equal(trunk.Headers, map[string]string{"X-Carrier": carrier}) {
@@ -221,8 +221,8 @@ func TestSetupReplacesOldTrunkNumber(t *testing.T) {
 		t.Errorf("expected calls %v, got %v", expected, fake.calls)
 	}
 	for _, trunk := range fake.trunks {
-		if !slices.Equal(trunk.Numbers, []string{phoneNumber}) {
-			t.Errorf("expected number %q for %s, got %v", phoneNumber, trunk.Name, trunk.Numbers)
+		if !slices.Equal(trunk.Numbers, []string{PhoneNumber}) {
+			t.Errorf("expected number %q for %s, got %v", PhoneNumber, trunk.Name, trunk.Numbers)
 		}
 		if trunk.Address != testKamailioAddress {
 			t.Errorf("expected address %q for %s, got %q", testKamailioAddress, trunk.Name, trunk.Address)

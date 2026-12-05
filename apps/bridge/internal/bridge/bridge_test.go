@@ -319,6 +319,32 @@ func TestCallsUseMatchingAgentAndHangUpIfAgentSetupFails(t *testing.T) {
 	}
 }
 
+func TestDialPublishesFailedDial(t *testing.T) {
+	calls := fakeCalls{
+		dial: func(context.Context, telephony.OutboundRequest) (telephony.Call, error) {
+			return nil, errors.New("busy")
+		},
+	}
+	var published []*callsv1.CallEvent
+	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"}, func(event *callsv1.CallEvent) {
+		published = append(published, event)
+	})
+
+	request := outbound.Request{RoomName: testRoomName, To: "+15551234567", Provider: "test", ProviderAgentID: "agent-test"}
+	bridge.Dial(t.Context(), "twilio", request)
+
+	expectEvents(t, published, []*callsv1.CallEvent{
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallStarted{CallStarted: &callsv1.CallStarted{
+			Direction: callsv1.Direction_DIRECTION_OUTBOUND,
+			From:      outbound.PhoneNumber,
+			To:        "+15551234567",
+		}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{
+			Message: "dial outbound call: busy",
+		}}},
+	})
+}
+
 func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 	calls := fakeCalls{
 		attach: func(context.Context, telephony.InboundRequest) (telephony.Call, error) {
@@ -337,8 +363,17 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 	bridge.Answer(t.Context(), request)
 
 	expectEvents(t, published, []*callsv1.CallEvent{
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallStarted{CallStarted: &callsv1.CallStarted{
+			Direction: callsv1.Direction_DIRECTION_INBOUND,
+			From:      "+15551234567",
+			To:        "+16692011081",
+		}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{SipCallId: testSIPCallID}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_AgentFailed{AgentFailed: &callsv1.AgentFailed{
 			Message: "agent unavailable",
+		}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{
+			Message: "create agent session: agent unavailable",
 		}}},
 	})
 }
@@ -346,8 +381,21 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 func TestAnswerPublishesAgentHangingUp(t *testing.T) {
 	published := answerWithSession(t.Context(), true)
 
-	expectEvents(t, published, []*callsv1.CallEvent{
+	expectEvents(t, published[2:], []*callsv1.CallEvent{
 		{CallId: testCallID, Event: &callsv1.CallEvent_AgentStarted{AgentStarted: &callsv1.AgentStarted{ProviderAgentId: inboundAgentID, ProviderSessionId: "session-test"}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_AgentEnded{AgentEnded: &callsv1.AgentEnded{}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: callsv1.EndedBy_ENDED_BY_AGENT}}},
 	})
+}
+
+func TestAnswerPublishesShutdownAsPlatformHangingUp(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	published := answerWithSession(ctx, false)
+
+	last := published[len(published)-1]
+	if endedBy := last.GetCallEnded().GetEndedBy(); endedBy != callsv1.EndedBy_ENDED_BY_PLATFORM {
+		t.Fatalf("expected the platform to end the call, got %v", last)
+	}
 }

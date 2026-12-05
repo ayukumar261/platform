@@ -16,7 +16,7 @@ const (
 	trunkName = "outbound"
 
 	// TODO: Remove for PostgreSQL-backed phone numbers
-	phoneNumber = "+16692011081"
+	PhoneNumber = "+16692011081"
 )
 
 // Carriers
@@ -55,7 +55,7 @@ func Setup(ctx context.Context, sipClient *lksdk.SIPClient, kamailioAddress stri
 // The trunk is found by its name, such as "outbound-telnyx". Its calls go to
 // Kamailio with the carrier's name in the X-Carrier header, which tells
 // Kamailio where to send them. An existing trunk gets kamailioAddress and
-// phoneNumber too.
+// PhoneNumber too.
 //
 // Parameters:
 //   - ctx: stops the requests early if it is cancelled or times out
@@ -86,8 +86,8 @@ func ensureTrunk(ctx context.Context, sipClient *lksdk.SIPClient, carrier, kamai
 		if trunk.Address != kamailioAddress {
 			update.Address = &kamailioAddress
 		}
-		if !slices.Equal(trunk.Numbers, []string{phoneNumber}) {
-			update.Numbers = &livekit.ListUpdate{Set: []string{phoneNumber}}
+		if !slices.Equal(trunk.Numbers, []string{PhoneNumber}) {
+			update.Numbers = &livekit.ListUpdate{Set: []string{PhoneNumber}}
 		}
 		if update.Address != nil || update.Numbers != nil {
 			_, err := sipClient.UpdateSIPOutboundTrunk(ctx, &livekit.UpdateSIPOutboundTrunkRequest{
@@ -108,7 +108,7 @@ func ensureTrunk(ctx context.Context, sipClient *lksdk.SIPClient, carrier, kamai
 		Trunk: &livekit.SIPOutboundTrunkInfo{
 			Name:    name,
 			Address: kamailioAddress,
-			Numbers: []string{phoneNumber},
+			Numbers: []string{PhoneNumber},
 			Headers: map[string]string{"X-Carrier": carrier},
 		},
 	})

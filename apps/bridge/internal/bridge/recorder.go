@@ -37,6 +37,28 @@ func (b *Bridge) newRecorder(callID, agentID string) *recorder {
 	}
 }
 
+// PublishCallStarted publishes CallStarted, before the call is dialed or attached.
+//
+// Parameters:
+//   - direction: whether the call is inbound or outbound
+//   - from: the phone number that makes the call
+//   - to: the phone number that receives the call
+func (r *recorder) PublishCallStarted(direction callsv1.Direction, from, to string) {
+	r.send(&callsv1.CallEvent{
+		Event: &callsv1.CallEvent_CallStarted{CallStarted: &callsv1.CallStarted{Direction: direction, From: from, To: to}},
+	})
+}
+
+// PublishCallAnswered publishes CallAnswered, before the agent joins.
+//
+// Parameters:
+//   - sipCallID: LiveKit's ID for the SIP call
+func (r *recorder) PublishCallAnswered(sipCallID string) {
+	r.send(&callsv1.CallEvent{
+		Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{SipCallId: sipCallID}},
+	})
+}
+
 // PublishAgentStarted publishes AgentStarted, once the agent is ready to talk.
 //
 // Parameters:
@@ -102,6 +124,26 @@ func (r *recorder) PublishAgentFailed(err error) {
 func (r *recorder) PublishAgentEnded() {
 	r.send(&callsv1.CallEvent{
 		Event: &callsv1.CallEvent_AgentEnded{AgentEnded: &callsv1.AgentEnded{}},
+	})
+}
+
+// PublishCallEnded publishes CallEnded.
+//
+// Parameters:
+//   - endedBy: who ended the call
+func (r *recorder) PublishCallEnded(endedBy callsv1.EndedBy) {
+	r.send(&callsv1.CallEvent{
+		Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: endedBy}},
+	})
+}
+
+// PublishCallFailed publishes CallFailed with the error's message, and no code yet.
+//
+// Parameters:
+//   - err: why the call failed
+func (r *recorder) PublishCallFailed(err error) {
+	r.send(&callsv1.CallEvent{
+		Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{Message: err.Error()}},
 	})
 }
 
