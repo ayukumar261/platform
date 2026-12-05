@@ -90,9 +90,10 @@ func main() {
 	defer publisher.Close()
 
 	// Connect calls to the Cartesia agents
+	provider := cartesia.New(configuration.CartesiaAPIKey)
 	bridge := bridge.New(
 		livekit.New(configuration.LiveKitURL, configuration.LiveKitAPIKey, configuration.LiveKitAPISecret, publisher.Publish),
-		cartesia.New(configuration.CartesiaAPIKey),
+		provider,
 		trunkIDs,
 		publisher.Publish,
 	)
@@ -116,7 +117,7 @@ func main() {
 	}
 
 	// Place each accepted outbound call, which the handler runs in the background
-	outgoing := outbound.NewHandler(running, configuration.BridgeAPIToken, func(ctx context.Context, request outbound.Request) {
+	outgoing := outbound.NewHandler(running, configuration.BridgeAPIToken, provider.Name(), func(ctx context.Context, request outbound.Request) {
 		logger := slog.With("direction", telephony.Outbound, "call_id", telephony.CallID(request.RoomName), "provider", request.Provider, "provider_agent_id", request.ProviderAgentID)
 		logger.Info("Call started")
 		if err := bridge.Dial(ctx, "twilio", request); err != nil {

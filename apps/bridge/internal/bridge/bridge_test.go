@@ -249,20 +249,6 @@ func TestDialRejectsUnknownCarrierBeforeDialing(t *testing.T) {
 	}
 }
 
-func TestDialRejectsUnknownProviderBeforeDialing(t *testing.T) {
-	calls := fakeCalls{
-		dial: func(context.Context, telephony.OutboundRequest) (telephony.Call, error) {
-			t.Fatal("an unknown provider must not start a call")
-			return nil, nil
-		},
-	}
-	bridge := New(calls, fakeAgent(nil), map[string]string{"twilio": "ST_twilio"}, ignoreEvents)
-	request := outbound.Request{RoomName: testRoomName, To: "+15551234567", Provider: "unknown", ProviderAgentID: "outbound-agent"}
-	if err := bridge.Dial(t.Context(), "twilio", request); err == nil {
-		t.Fatal("expected an error for an unknown provider")
-	}
-}
-
 func TestCallsUseMatchingAgentAndHangUpIfAgentSetupFails(t *testing.T) {
 	for _, direction := range []string{"inbound", "outbound"} {
 		t.Run(direction, func(t *testing.T) {

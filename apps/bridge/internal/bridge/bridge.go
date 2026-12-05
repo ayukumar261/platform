@@ -84,7 +84,7 @@ func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) e
 //
 // Returns:
 //   - nil when the call ends normally
-//   - an error if the carrier or provider is unknown, or the call fails
+//   - an error if the carrier is unknown, or the call fails
 func (b *Bridge) Dial(ctx context.Context, carrier string, request outbound.Request) error {
 	recorder := b.newRecorder(telephony.CallID(request.RoomName), request.ProviderAgentID)
 	recorder.PublishCallStarted(callsv1.Direction_DIRECTION_OUTBOUND, outbound.PhoneNumber, request.To)
@@ -92,11 +92,6 @@ func (b *Bridge) Dial(ctx context.Context, carrier string, request outbound.Requ
 	trunkID, ok := b.trunkIDs[carrier]
 	if !ok {
 		err := fmt.Errorf("unknown carrier %q", carrier)
-		recorder.PublishCallFailed(err)
-		return err
-	}
-	if request.Provider != b.agents.Name() {
-		err := fmt.Errorf("unknown provider %q", request.Provider)
 		recorder.PublishCallFailed(err)
 		return err
 	}

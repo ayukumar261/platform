@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -30,13 +31,14 @@ type Request struct {
 }
 
 type Handler struct {
-	running context.Context
-	token   [32]byte
-	enabled bool
-	dial    func(context.Context, Request)
-	mu      sync.Mutex
-	closing bool
-	calls   sync.WaitGroup
+	running  context.Context
+	token    [32]byte
+	enabled  bool
+	provider string
+	dial     func(context.Context, Request)
+	mu       sync.Mutex
+	closing  bool
+	calls    sync.WaitGroup
 }
 
 // NewHandler prepares the private POST /call endpoint without placing a call.
@@ -44,12 +46,13 @@ type Handler struct {
 // Parameters:
 //   - running: ends active calls when the bridge shuts down
 //   - token: the shared BRIDGE_API_TOKEN supplied by the Express API
+//   - provider: the only agent provider that calls may use, such as "cartesia"
 //   - dial: runs one call until it finishes, and observes running's cancellation
 //
 // Returns:
 //   - a handler whose accepted calls outlive the HTTP requests that started them
-func NewHandler(running context.Context, token string, dial func(context.Context, Request)) *Handler {
-	return &Handler{running: running, token: sha256.Sum256([]byte(token)), enabled: token != "", dial: dial}
+func NewHandler(running context.Context, token, provider string, dial func(context.Context, Request)) *Handler {
+	return &Handler{running: running, token: sha256.Sum256([]byte(token)), enabled: token != "", provider: provider, dial: dial}
 }
 
 // ServeHTTP validates a request, starts its call, and returns HTTP 202.
@@ -139,6 +142,9 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 	// Require the agent that talks on the call
 	if strings.TrimSpace(body.Provider) == "" || strings.TrimSpace(body.ProviderAgentID) == "" {
 		return httperror.BadRequest("invalid_agent", "Provide provider and providerAgentId.")
+	}
+	if body.Provider != h.provider {
+		return httperror.BadRequest("unknown_provider", fmt.Sprintf("Set provider to %q.", h.provider))
 	}
 
 	// Register the call before replying or allowing shutdown to wait

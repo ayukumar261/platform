@@ -41,7 +41,7 @@ func TestHandlerAcceptsCallAndKeepsItAfterRequestEnds(t *testing.T) {
 	started := make(chan Request, 1)
 	dialContext := make(chan context.Context, 1)
 	ended := make(chan struct{})
-	handler := NewHandler(running, "test-bridge-token", func(ctx context.Context, request Request) {
+	handler := NewHandler(running, "test-bridge-token", "cartesia", func(ctx context.Context, request Request) {
 		started <- request
 		dialContext <- ctx
 		<-ctx.Done()
@@ -129,6 +129,7 @@ func TestHandlerRejectsRequestsBeforeDialing(t *testing.T) {
 		{name: "SIP address", body: `{"to":"sip:someone@example.com"}`, status: 400},
 		{name: "missing provider", body: `{"to":"+15551234567","providerAgentId":"agent_123"}`, status: 400},
 		{name: "blank provider", body: `{"to":"+15551234567","provider":" ","providerAgentId":"agent_123"}`, status: 400},
+		{name: "unknown provider", body: `{"to":"+15551234567","provider":"unknown","providerAgentId":"agent_123"}`, status: 400},
 		{name: "missing provider agent ID", body: `{"to":"+15551234567","provider":"cartesia"}`, status: 400},
 		{name: "blank provider agent ID", body: `{"to":"+15551234567","provider":"cartesia","providerAgentId":" "}`, status: 400},
 		{name: "unknown field", body: `{"to":"+15551234567","carrier":"telnyx"}`, status: 400},
@@ -138,7 +139,7 @@ func TestHandlerRejectsRequestsBeforeDialing(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var called bool
-			handler := NewHandler(t.Context(), "test-bridge-token", func(context.Context, Request) {
+			handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(context.Context, Request) {
 				called = true
 			})
 			request := callRequest(test.body)
@@ -173,7 +174,7 @@ func TestHandlerRejectsWorkAfterShutdownOrCancellation(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var called bool
-			handler := NewHandler(ctx, "test-bridge-token", func(context.Context, Request) {
+			handler := NewHandler(ctx, "test-bridge-token", "cartesia", func(context.Context, Request) {
 				called = true
 			})
 			if state == "shutdown" {
@@ -194,7 +195,7 @@ func TestHandlerRejectsWorkAfterShutdownOrCancellation(t *testing.T) {
 func TestHandlerAssignsDistinctIDs(t *testing.T) {
 	var mu sync.Mutex
 	var ids []string
-	handler := NewHandler(t.Context(), "test-bridge-token", func(_ context.Context, request Request) {
+	handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(_ context.Context, request Request) {
 		mu.Lock()
 		ids = append(ids, telephony.CallID(request.RoomName))
 		mu.Unlock()
@@ -213,7 +214,7 @@ func TestHandlerAssignsDistinctIDs(t *testing.T) {
 }
 
 func TestHandlerWithoutTokenFailsClosed(t *testing.T) {
-	handler := NewHandler(t.Context(), "", func(context.Context, Request) {
+	handler := NewHandler(t.Context(), "", "cartesia", func(context.Context, Request) {
 		t.Error("handler without a configured token started a call")
 	})
 	response := httptest.NewRecorder()
@@ -242,7 +243,7 @@ func captureLogs(t *testing.T) *strings.Builder {
 
 func TestHandlerLogsRejectedRequestWithoutTheNumber(t *testing.T) {
 	logs := captureLogs(t)
-	handler := NewHandler(t.Context(), "test-bridge-token", func(context.Context, Request) {
+	handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(context.Context, Request) {
 		t.Error("a rejected request started a call")
 	})
 	request := callRequest(callBody)
