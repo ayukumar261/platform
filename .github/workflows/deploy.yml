@@ -57,6 +57,17 @@ jobs:
           cache-from: type=gha,scope=bridge
           cache-to: type=gha,mode=max,scope=bridge
 
+      - name: Push NATS image
+        uses: docker/build-push-action@v7
+        with:
+          context: docker/nats
+          push: true
+          tags: |
+            ghcr.io/ayukumar261/platform-nats:latest
+            ghcr.io/ayukumar261/platform-nats:${{ github.sha }}
+          cache-from: type=gha,scope=nats
+          cache-to: type=gha,mode=max,scope=nats
+
       - name: Push RTPEngine image
         uses: docker/build-push-action@v7
         with:

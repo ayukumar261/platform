@@ -43,14 +43,14 @@ services:
       start_period: 10s
 
   nats:
-    image: nats:2.14-alpine
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    image: ghcr.io/ayukumar261/platform-nats:latest
+    build: ./docker/nats
     ports:
       - "127.0.0.1:4222:4222"
     volumes:
       - nats-data:/data
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      test: ["CMD-SHELL", "test -f /tmp/call-events-ready && wget -q -O /dev/null 'http://127.0.0.1:8222/healthz?js-enabled-only=true'"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -119,6 +119,7 @@ services:
     image: ghcr.io/ayukumar261/platform-rtpengine:latest
     build: ./docker/rtpengine
     command:
+      # Advertise the public IP to carriers
       - --interface=internal/eth0
       - --interface=external/eth0!${PUBLIC_IP_ADDRESS:?}
     ports:
@@ -167,6 +168,8 @@ services:
       BRIDGE_PORT: "8080"
       BRIDGE_API_TOKEN: ${BRIDGE_API_TOKEN:?}
     depends_on:
+      nats:
+        condition: service_healthy
       livekit:
         condition: service_healthy
       livekit-sip:
