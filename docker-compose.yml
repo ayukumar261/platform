@@ -162,6 +162,7 @@ services:
     env_file:
       - .env
     environment:
+      NATS_URL: nats://nats:4222
       LIVEKIT_URL: ws://livekit:7880
       KAMAILIO_HOST: kamailio
       KAMAILIO_PORT: "5070"

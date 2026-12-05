@@ -19,6 +19,7 @@ import (
 	"bridge/internal/agents/providers/cartesia"
 	"bridge/internal/bridge"
 	"bridge/internal/clients"
+	"bridge/internal/events"
 	"bridge/internal/httperror"
 	"bridge/internal/inbound"
 	"bridge/internal/logs"
@@ -34,6 +35,7 @@ import (
 )
 
 type Configuration struct {
+	NATSURL          string
 	LiveKitURL       string
 	LiveKitAPIKey    string
 	LiveKitAPISecret string
@@ -79,6 +81,13 @@ func main() {
 		fatal("LiveKit outbound setup failed", err)
 	}
 	slog.Info("LiveKit outbound setup succeeded")
+
+	// Publish each call's events to NATS JetStream
+	publisher, err := events.New(configuration.NATSURL)
+	if err != nil {
+		fatal("Connect to NATS failed", err)
+	}
+	defer publisher.Close()
 
 	// Connect calls to the Cartesia agents
 	bridge := bridge.New(
@@ -195,6 +204,7 @@ func loadConfiguration(environmentFile string) (Configuration, error) {
 
 	// Read every required variable
 	configuration := Configuration{
+		NATSURL:          required("NATS_URL"),
 		LiveKitURL:       required("LIVEKIT_URL"),
 		LiveKitAPIKey:    required("LIVEKIT_API_KEY"),
 		LiveKitAPISecret: required("LIVEKIT_API_SECRET"),

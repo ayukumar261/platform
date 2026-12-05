@@ -20,6 +20,7 @@ import (
 
 // Test Environment
 var testEnvironment = []struct{ name, value string }{
+	{"NATS_URL", "nats://127.0.0.1:4222"},
 	{"LIVEKIT_URL", "ws://127.0.0.1:7880"},
 	{"LIVEKIT_API_KEY", "test-api-key"},
 	{"LIVEKIT_API_SECRET", "test-api-secret"},
@@ -32,6 +33,7 @@ var testEnvironment = []struct{ name, value string }{
 
 // Test Configuration
 var testConfiguration = Configuration{
+	NATSURL:          "nats://127.0.0.1:4222",
 	LiveKitURL:       "ws://127.0.0.1:7880",
 	LiveKitAPIKey:    "test-api-key",
 	LiveKitAPISecret: "test-api-secret",
