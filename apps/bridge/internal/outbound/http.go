@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"sync"
 
 	// Internal
 	"bridge/internal/httperror"
@@ -33,26 +32,24 @@ type Request struct {
 type Handler struct {
 	running  context.Context
 	token    [32]byte
-	enabled  bool
 	provider string
-	dial     func(context.Context, Request)
-	mu       sync.Mutex
-	closing  bool
-	calls    sync.WaitGroup
+	dial     func(Request)
 }
 
 // NewHandler prepares the private POST /call endpoint without placing a call.
 //
+// dial must return quickly, because the Express API waits for the response.
+//
 // Parameters:
-//   - running: ends active calls when the bridge shuts down
+//   - running: makes the handler refuse new calls once it is cancelled
 //   - token: the shared BRIDGE_API_TOKEN supplied by the Express API
 //   - provider: the only agent provider that calls may use, such as "cartesia"
-//   - dial: runs one call until it finishes, and observes running's cancellation
+//   - dial: starts one call in the background
 //
 // Returns:
-//   - a handler whose accepted calls outlive the HTTP requests that started them
-func NewHandler(running context.Context, token, provider string, dial func(context.Context, Request)) *Handler {
-	return &Handler{running: running, token: sha256.Sum256([]byte(token)), enabled: token != "", provider: provider, dial: dial}
+//   - a handler that passes each accepted call to dial
+func NewHandler(running context.Context, token, provider string, dial func(Request)) *Handler {
+	return &Handler{running: running, token: sha256.Sum256([]byte(token)), provider: provider, dial: dial}
 }
 
 // ServeHTTP validates a request, starts its call, and returns HTTP 202.
@@ -92,7 +89,7 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 		return httperror.Unauthorized("unauthorized", "Provide a valid bearer token.")
 	}
 	supplied := sha256.Sum256([]byte(parts[1]))
-	if !h.enabled || subtle.ConstantTimeCompare(supplied[:], h.token[:]) != 1 {
+	if subtle.ConstantTimeCompare(supplied[:], h.token[:]) != 1 {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		return httperror.Unauthorized("unauthorized", "Provide a valid bearer token.")
 	}
@@ -147,28 +144,16 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 		return httperror.BadRequest("unknown_provider", fmt.Sprintf("Set provider to %q.", h.provider))
 	}
 
-	// Register the call before replying or allowing shutdown to wait
-	request := Request{RoomName: telephony.RoomName(body.To), To: body.To, Provider: body.Provider, ProviderAgentID: body.ProviderAgentID}
-	h.mu.Lock()
-	if h.closing || h.running.Err() != nil {
-		h.mu.Unlock()
+	// Refuse new calls once the bridge is stopping
+	if h.running.Err() != nil {
 		return httperror.ServiceUnavailable("bridge_unavailable", "The bridge is stopping.")
 	}
-	h.calls.Go(func() { h.dial(h.running, request) })
-	h.mu.Unlock()
 
-	// Return the call ID that the bridge's logs and events use
+	// Start the call, then return the call ID that the bridge's logs and events use
+	request := Request{RoomName: telephony.RoomName(body.To), To: body.To, Provider: body.Provider, ProviderAgentID: body.ProviderAgentID}
+	h.dial(request)
 	writeJSON(w, http.StatusAccepted, map[string]string{"callId": telephony.CallID(request.RoomName)})
 	return nil
-}
-
-// Shutdown stops accepting calls and waits for accepted calls to finish.
-// Cancel the context passed to NewHandler first to interrupt active calls.
-func (h *Handler) Shutdown() {
-	h.mu.Lock()
-	h.closing = true
-	h.mu.Unlock()
-	h.calls.Wait()
 }
 
 // writeJSON sets the status and content type before encoding the response.

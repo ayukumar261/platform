@@ -102,10 +102,10 @@ func main() {
 	running, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Answer each inbound call in the background
-	var answering sync.WaitGroup
+	// Run every call in the background, so that shutdown can wait for them
+	var calls sync.WaitGroup
 	answer := func(request telephony.InboundRequest) {
-		answering.Go(func() {
+		calls.Go(func() {
 			logger := slog.With("direction", telephony.Inbound, "call_id", telephony.CallID(request.RoomName))
 			logger.Info("Call started")
 			if err := bridge.Answer(running, request); err != nil {
@@ -116,22 +116,23 @@ func main() {
 		})
 	}
 
-	// Place each accepted outbound call, which the handler runs in the background
-	outgoing := outbound.NewHandler(running, configuration.BridgeAPIToken, provider.Name(), func(ctx context.Context, request outbound.Request) {
-		logger := slog.With("direction", telephony.Outbound, "call_id", telephony.CallID(request.RoomName), "provider", request.Provider, "provider_agent_id", request.ProviderAgentID)
-		logger.Info("Call started")
-		if err := bridge.Dial(ctx, "twilio", request); err != nil {
-			logger.Error("Call failed", "error", err)
-			return
-		}
-		logger.Info("Call ended")
-	})
+	dial := func(request outbound.Request) {
+		calls.Go(func() {
+			logger := slog.With("direction", telephony.Outbound, "call_id", telephony.CallID(request.RoomName), "provider", request.Provider, "provider_agent_id", request.ProviderAgentID)
+			logger.Info("Call started")
+			if err := bridge.Dial(running, "twilio", request); err != nil {
+				logger.Error("Call failed", "error", err)
+				return
+			}
+			logger.Info("Call ended")
+		})
+	}
 
 	// Route every method to each endpoint, which rejects the wrong ones itself
 	keys := auth.NewSimpleKeyProvider(configuration.LiveKitAPIKey, configuration.LiveKitAPISecret)
 	routes := http.NewServeMux()
 	routes.Handle("/livekit/webhook", inbound.Webhook(keys, answer, publisher.Publish))
-	routes.Handle("/call", outgoing)
+	routes.Handle("/call", outbound.NewHandler(running, configuration.BridgeAPIToken, provider.Name(), dial))
 	routes.Handle("/", httperror.Handler(func(http.ResponseWriter, *http.Request) error {
 		return httperror.NotFound("not_found", "The requested endpoint does not exist.")
 	}))
@@ -155,13 +156,12 @@ func main() {
 
 	// Wait for the stop signal, then let calls in progress hang up
 	<-running.Done()
-	ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
-	if err := server.Shutdown(ctx); err != nil {
-		server.Close()
+
+	// Finish requests in progress first, so that no call starts once the wait begins
+	if err := server.Shutdown(context.Background()); err != nil {
+		slog.Error("Stop HTTP server failed", "error", err)
 	}
-	cancel()
-	outgoing.Shutdown()
-	answering.Wait()
+	calls.Wait()
 	slog.Info("Bridge stopped")
 }
 

@@ -8,9 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	// Internal
 	"bridge/internal/telephony"
@@ -36,24 +34,14 @@ func callRequest(body string) *http.Request {
 	return request
 }
 
-func TestHandlerAcceptsCallAndKeepsItAfterRequestEnds(t *testing.T) {
-	running, stop := context.WithCancel(t.Context())
-	started := make(chan Request, 1)
-	dialContext := make(chan context.Context, 1)
-	ended := make(chan struct{})
-	handler := NewHandler(running, "test-bridge-token", "cartesia", func(ctx context.Context, request Request) {
-		started <- request
-		dialContext <- ctx
-		<-ctx.Done()
-		close(ended)
+func TestHandlerStartsAcceptedCall(t *testing.T) {
+	var started []Request
+	handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(request Request) {
+		started = append(started, request)
 	})
-	t.Cleanup(func() { stop(); handler.Shutdown() })
 
-	// Accept the request before the conversation finishes
-	requestContext, cancelRequest := context.WithCancel(t.Context())
-	request := callRequest(callBody).WithContext(requestContext)
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
+	handler.ServeHTTP(response, callRequest(callBody))
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d: %s", response.Code, response.Body)
 	}
@@ -68,35 +56,13 @@ func TestHandlerAcceptsCallAndKeepsItAfterRequestEnds(t *testing.T) {
 	if _, err := uuid.Parse(accepted.CallID); err != nil {
 		t.Fatalf("unexpected acceptance: %+v", accepted)
 	}
-	select {
-	case call := <-started:
-		expected := Request{RoomName: call.RoomName, To: "+15551234567", Provider: "cartesia", ProviderAgentID: "agent_123"}
-		if call != expected || !strings.HasPrefix(call.RoomName, "call_+15551234567_") || telephony.CallID(call.RoomName) != accepted.CallID {
-			t.Fatalf("unexpected dial request for call %s: %+v", accepted.CallID, call)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("accepted call did not start")
+	if len(started) != 1 {
+		t.Fatalf("expected one call, got %d", len(started))
 	}
-
-	// End the HTTP request without ending the call
-	cancelRequest()
-	ctx := <-dialContext
-	if ctx.Err() != nil {
-		t.Fatalf("HTTP cancellation reached the call: %v", ctx.Err())
-	}
-	select {
-	case <-ended:
-		t.Fatal("call ended with the HTTP request")
-	default:
-	}
-
-	// Stop the bridge and wait for its call to end
-	stop()
-	handler.Shutdown()
-	select {
-	case <-ended:
-	default:
-		t.Fatal("shutdown returned before the call ended")
+	call := started[0]
+	expected := Request{RoomName: call.RoomName, To: "+15551234567", Provider: "cartesia", ProviderAgentID: "agent_123"}
+	if call != expected || !strings.HasPrefix(call.RoomName, "call_+15551234567_") || telephony.CallID(call.RoomName) != accepted.CallID {
+		t.Fatalf("unexpected dial request for call %s: %+v", accepted.CallID, call)
 	}
 }
 
@@ -139,7 +105,7 @@ func TestHandlerRejectsRequestsBeforeDialing(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var called bool
-			handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(context.Context, Request) {
+			handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(Request) {
 				called = true
 			})
 			request := callRequest(test.body)
@@ -151,7 +117,6 @@ func TestHandlerRejectsRequestsBeforeDialing(t *testing.T) {
 			}
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
-			handler.Shutdown()
 			if called {
 				t.Fatal("invalid request started a call")
 			}
@@ -168,37 +133,23 @@ func TestHandlerRejectsRequestsBeforeDialing(t *testing.T) {
 	}
 }
 
-func TestHandlerRejectsWorkAfterShutdownOrCancellation(t *testing.T) {
-	for _, state := range []string{"shutdown", "cancelled"} {
-		t.Run(state, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			var called bool
-			handler := NewHandler(ctx, "test-bridge-token", "cartesia", func(context.Context, Request) {
-				called = true
-			})
-			if state == "shutdown" {
-				handler.Shutdown()
-			} else {
-				cancel()
-			}
-			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, callRequest(callBody))
-			handler.Shutdown()
-			if response.Code != http.StatusServiceUnavailable || called {
-				t.Fatalf("expected 503 without dialing, got %d, called=%v", response.Code, called)
-			}
-		})
+func TestHandlerRejectsCallsOnceTheBridgeIsStopping(t *testing.T) {
+	running, stop := context.WithCancel(t.Context())
+	stop()
+	handler := NewHandler(running, "test-bridge-token", "cartesia", func(Request) {
+		t.Error("a stopping bridge started a call")
+	})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, callRequest(callBody))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d", response.Code)
 	}
 }
 
 func TestHandlerAssignsDistinctIDs(t *testing.T) {
-	var mu sync.Mutex
 	var ids []string
-	handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(_ context.Context, request Request) {
-		mu.Lock()
+	handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(request Request) {
 		ids = append(ids, telephony.CallID(request.RoomName))
-		mu.Unlock()
 	})
 	for range 2 {
 		response := httptest.NewRecorder()
@@ -207,19 +158,17 @@ func TestHandlerAssignsDistinctIDs(t *testing.T) {
 			t.Fatalf("unexpected status %d", response.Code)
 		}
 	}
-	handler.Shutdown()
 	if len(ids) != 2 || ids[0] == ids[1] {
 		t.Fatalf("expected two distinct call IDs, got %v", ids)
 	}
 }
 
 func TestHandlerWithoutTokenFailsClosed(t *testing.T) {
-	handler := NewHandler(t.Context(), "", "cartesia", func(context.Context, Request) {
+	handler := NewHandler(t.Context(), "", "cartesia", func(Request) {
 		t.Error("handler without a configured token started a call")
 	})
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, callRequest(callBody))
-	handler.Shutdown()
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("unexpected status %d", response.Code)
 	}
@@ -243,14 +192,13 @@ func captureLogs(t *testing.T) *strings.Builder {
 
 func TestHandlerLogsRejectedRequestWithoutTheNumber(t *testing.T) {
 	logs := captureLogs(t)
-	handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(context.Context, Request) {
+	handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(Request) {
 		t.Error("a rejected request started a call")
 	})
 	request := callRequest(callBody)
 	request.Header.Set("Authorization", "Bearer wrong")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
-	handler.Shutdown()
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", response.Code)
 	}
