@@ -165,15 +165,15 @@ func (m *fakeMedia) Done() <-chan struct{} { return m.done }
 //   - nil, always
 func (m *fakeMedia) Err() error { return nil }
 
-// PressKey records the key.
+// SendDigit records the digit.
 //
 // Parameters:
-//   - code: the key's DTMF code to record
-//   - digit: the key's character to record
+//   - code: the digit's DTMF code to record
+//   - digit: the digit's character to record
 //
 // Returns:
 //   - nil, always
-func (m *fakeMedia) PressKey(code uint32, digit string) error {
+func (m *fakeMedia) SendDigit(code uint32, digit string) error {
 	m.codes = append(m.codes, code)
 	m.digits = append(m.digits, digit)
 	return nil
@@ -398,7 +398,7 @@ func TestSendDTMFRejectsInvalidKeyBeforeSending(t *testing.T) {
 		t.Fatal("expected an error for an invalid key")
 	}
 	if len(media.digits) != 0 {
-		t.Errorf("expected no keys to be pressed, got %v", media.digits)
+		t.Errorf("expected no digits to be sent, got %v", media.digits)
 	}
 }
 

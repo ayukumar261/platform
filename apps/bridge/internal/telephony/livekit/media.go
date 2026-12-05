@@ -248,15 +248,15 @@ func (c *connection) DrainAudio(ctx context.Context) error {
 	}
 }
 
-// PressKey presses one key on the phone keypad.
+// SendDigit sends one DTMF digit to the phone.
 //
 // Parameters:
-//   - code: the key's DTMF code
-//   - digit: the key's character, such as "5" or "#"
+//   - code: the digit's DTMF code
+//   - digit: the digit's character, such as "5" or "#"
 //
 // Returns:
-//   - an error if LiveKit cannot send the key
-func (c *connection) PressKey(code uint32, digit string) error {
+//   - an error if LiveKit cannot send the digit
+func (c *connection) SendDigit(code uint32, digit string) error {
 	return c.room.LocalParticipant.PublishDTMF(code, digit)
 }
 

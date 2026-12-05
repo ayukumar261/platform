@@ -28,7 +28,7 @@ const keypad = "0123456789*#ABCD"
 
 type transport interface {
 	telephony.Audio
-	PressKey(code uint32, digit string) error
+	SendDigit(code uint32, digit string) error
 	WaitReady(ctx context.Context) error
 	Done() <-chan struct{}
 	Err() error
@@ -175,27 +175,27 @@ func (c *call) Info() telephony.Info {
 	return c.info
 }
 
-// SendDTMF presses keys on the phone keypad, in order. It checks every key
-// first, so that a bad sequence sends nothing.
+// SendDTMF sends digits to the phone, in order. It checks every digit first,
+// so that a bad sequence sends nothing.
 //
 // Parameters:
-//   - digits: the keys to press, from 0-9, *, #, and A-D
+//   - digits: the digits to send, from 0-9, *, #, and A-D
 //
 // Returns:
-//   - nil when every key was pressed
-//   - an error if a key is invalid or cannot be sent
+//   - nil when every digit was sent
+//   - an error if a digit is invalid or cannot be sent
 func (c *call) SendDTMF(_ context.Context, digits string) error {
-	// Check every key first, so that a bad sequence sends nothing
-	for _, key := range digits {
-		if !strings.ContainsRune(keypad, key) {
-			return fmt.Errorf("%q is not a DTMF key", key)
+	// Check every digit first, so that a bad sequence sends nothing
+	for _, digit := range digits {
+		if !strings.ContainsRune(keypad, digit) {
+			return fmt.Errorf("%q is not a DTMF digit", digit)
 		}
 	}
 
-	// Press each key
-	for _, key := range digits {
-		code := uint32(strings.IndexRune(keypad, key))
-		if err := c.PressKey(code, string(key)); err != nil {
+	// Send each digit
+	for _, digit := range digits {
+		code := uint32(strings.IndexRune(keypad, digit))
+		if err := c.SendDigit(code, string(digit)); err != nil {
 			return fmt.Errorf("send DTMF: %w", err)
 		}
 	}
