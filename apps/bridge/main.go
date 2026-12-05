@@ -91,7 +91,7 @@ func main() {
 
 	// Connect calls to the Cartesia agents
 	bridge := bridge.New(
-		livekit.New(configuration.LiveKitURL, configuration.LiveKitAPIKey, configuration.LiveKitAPISecret),
+		livekit.New(configuration.LiveKitURL, configuration.LiveKitAPIKey, configuration.LiveKitAPISecret, publisher.Publish),
 		cartesia.New(configuration.CartesiaAPIKey),
 		trunkIDs,
 	)

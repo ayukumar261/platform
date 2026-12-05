@@ -9,6 +9,7 @@ import (
 	"time"
 
 	// Internal
+	"bridge/internal/events"
 	"bridge/internal/telephony"
 
 	// UUID
@@ -46,15 +47,16 @@ type Service struct {
 //   - url: the LiveKit server URL
 //   - apiKey: identifies the bridge to LiveKit
 //   - apiSecret: signs the access tokens for each request and room
+//   - publish: queues each digit that a phone presses
 //
 // Returns:
 //   - a service that dials outbound calls and attaches to inbound calls
-func New(url, apiKey, apiSecret string) *Service {
+func New(url, apiKey, apiSecret string, publish events.Publish) *Service {
 	return &Service{
 		sip:   lksdk.NewSIPClient(url, apiKey, apiSecret),
 		rooms: lksdk.NewRoomServiceClient(url, apiKey, apiSecret),
 		join: func(ctx context.Context, roomName, phoneIdentity string) (transport, error) {
-			return joinRoom(ctx, url, apiKey, apiSecret, roomName, phoneIdentity)
+			return joinRoom(ctx, url, apiKey, apiSecret, roomName, phoneIdentity, publish)
 		},
 	}
 }

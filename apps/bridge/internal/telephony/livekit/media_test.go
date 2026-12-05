@@ -7,8 +7,16 @@ import (
 	"io"
 	"testing"
 
+	// Call Events
+	callsv1 "proto/gen/go/calls/v1"
+
 	// LiveKit
 	"github.com/livekit/media-sdk"
+	"github.com/livekit/protocol/livekit"
+	lksdk "github.com/livekit/server-sdk-go/v2"
+
+	// Protobuf
+	"google.golang.org/protobuf/proto"
 )
 
 func TestAudioInputWritesLittleEndianPCM(t *testing.T) {
@@ -59,5 +67,36 @@ func TestErrIsNilUntilCallEnds(t *testing.T) {
 	close(c.done)
 	if err := c.Err(); err != failure {
 		t.Fatalf("expected %v after the call ends, got %v", failure, err)
+	}
+}
+
+func TestPublishDTMFPublishesPhoneDigits(t *testing.T) {
+	var published []*callsv1.CallEvent
+	onDataPacket := publishDTMF("test-call", "phone", func(event *callsv1.CallEvent) {
+		published = append(published, event)
+	})
+
+	onDataPacket(&livekit.SipDTMF{Digit: "#"}, lksdk.DataReceiveParams{SenderIdentity: "phone"})
+
+	expected := &callsv1.CallEvent{
+		CallId: "test-call",
+		Event:  &callsv1.CallEvent_DtmfReceived{DtmfReceived: &callsv1.DtmfReceived{Digits: "#"}},
+	}
+	if len(published) != 1 || !proto.Equal(published[0], expected) {
+		t.Fatalf("expected %v, got %v", expected, published)
+	}
+}
+
+func TestPublishDTMFIgnoresOtherPackets(t *testing.T) {
+	var published []*callsv1.CallEvent
+	onDataPacket := publishDTMF("test-call", "phone", func(event *callsv1.CallEvent) {
+		published = append(published, event)
+	})
+
+	onDataPacket(&livekit.SipDTMF{Digit: "1"}, lksdk.DataReceiveParams{SenderIdentity: "someone-else"})
+	onDataPacket(&lksdk.UserDataPacket{}, lksdk.DataReceiveParams{SenderIdentity: "phone"})
+
+	if len(published) != 0 {
+		t.Fatalf("expected no events, got %v", published)
 	}
 }

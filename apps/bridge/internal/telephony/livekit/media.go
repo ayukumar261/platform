@@ -10,13 +10,18 @@ import (
 	"sync"
 
 	// Internal
+	"bridge/internal/events"
 	"bridge/internal/telephony"
+
+	// Call Events
+	callsv1 "proto/gen/go/calls/v1"
 
 	// UUID
 	"github.com/google/uuid"
 
 	// LiveKit
 	"github.com/livekit/media-sdk"
+	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/logger"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	lkmedia "github.com/livekit/server-sdk-go/v2/pkg/media"
@@ -56,11 +61,12 @@ type connection struct {
 //   - apiSecret: the LiveKit API secret
 //   - roomName: the room that carries the call
 //   - phoneIdentity: the phone participant, who may join after the agent
+//   - publish: queues each digit that the phone presses
 //
 // Returns:
 //   - the connection; WaitReady reports when the phone can hear the agent
 //   - an error if the agent cannot join the room or publish its audio
-func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName, phoneIdentity string) (transport, error) {
+func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName, phoneIdentity string, publish events.Publish) (transport, error) {
 	c := &connection{
 		phone: phoneIdentity,
 		input: make(audioInput, 10),
@@ -75,9 +81,10 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName, phoneIdenti
 	}
 	c.output = output
 
-	// Follow the phone's audio and the call's end
+	// Follow the phone's audio, its digits, and the call's end
 	callback := lksdk.NewRoomCallback()
 	callback.OnTrackSubscribed = c.listen
+	callback.OnDataPacket = publishDTMF(telephony.CallID(roomName), phoneIdentity, publish)
 	callback.OnLocalTrackSubscribed = func(*lksdk.LocalTrackPublication, *lksdk.LocalParticipant) {
 		c.readyOnce.Do(func() { close(c.ready) })
 	}
@@ -111,6 +118,28 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName, phoneIdenti
 	}
 
 	return c, nil
+}
+
+// publishDTMF makes a callback that publishes each digit the phone presses.
+//
+// Parameters:
+//   - callID: the call that the room carries
+//   - phoneIdentity: the phone participant
+//   - publish: queues the DtmfReceived events
+//
+// Returns:
+//   - a callback for the room's data packets
+func publishDTMF(callID, phoneIdentity string, publish events.Publish) func(lksdk.DataPacket, lksdk.DataReceiveParams) {
+	return func(packet lksdk.DataPacket, params lksdk.DataReceiveParams) {
+		dtmf, ok := packet.(*livekit.SipDTMF)
+		if !ok || params.SenderIdentity != phoneIdentity {
+			return
+		}
+		publish(&callsv1.CallEvent{
+			CallId: callID,
+			Event:  &callsv1.CallEvent_DtmfReceived{DtmfReceived: &callsv1.DtmfReceived{Digits: dtmf.Digit}},
+		})
+	}
 }
 
 // listen decodes the phone's audio into c.input once LiveKit subscribes to it.

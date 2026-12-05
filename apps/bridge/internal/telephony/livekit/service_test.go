@@ -24,7 +24,7 @@ import (
 // Constants
 const (
 	testCallID   = "SCL_test"
-	testRoomName = "call-test"
+	testRoomName = "call_test"
 	testPhone    = "sip-caller"
 )
 
@@ -231,7 +231,7 @@ func testService(t *testing.T, fake *fakeLiveKit, media *fakeMedia) *Service {
 	t.Cleanup(server.Close)
 
 	media.done = make(chan struct{})
-	service := New(server.URL, "test-api-key", "test-api-secret")
+	service := New(server.URL, "test-api-key", "test-api-secret", nil)
 	service.join = func(context.Context, string, string) (transport, error) {
 		return media, nil
 	}
