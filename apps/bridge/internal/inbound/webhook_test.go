@@ -10,9 +10,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	// Internal
 	"bridge/internal/telephony"
+
+	// Call Events
+	callsv1 "proto/gen/go/calls/v1"
 
 	// LiveKit
 	"github.com/livekit/protocol/auth"
@@ -21,15 +25,43 @@ import (
 
 	// Protobuf
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Constants
 const (
 	testAPIKey    = "test-api-key"
 	testAPISecret = "test-api-secret"
+	testEventID   = "EV_test"
+	testCreatedAt = 1720000000
+	testRoomName  = "call_+15551234567_aB3xYz9QkLmN"
 )
 
-// sendWebhook signs an event and posts it to the webhook.
+type testWebhook struct {
+	handler   http.Handler
+	answered  []telephony.InboundRequest
+	published []*callsv1.CallEvent
+}
+
+// newTestWebhook makes a webhook that keeps the calls it answers and the
+// events it publishes.
+//
+// Returns:
+//   - the webhook
+func newTestWebhook() *testWebhook {
+	hook := &testWebhook{}
+	answer := func(request telephony.InboundRequest) {
+		hook.answered = append(hook.answered, request)
+	}
+	publish := func(event *callsv1.CallEvent) {
+		hook.published = append(hook.published, event)
+	}
+	hook.handler = Webhook(auth.NewSimpleKeyProvider(testAPIKey, testAPISecret), answer, publish)
+	return hook
+}
+
+// send signs an event and posts it to the webhook.
 //
 // Parameters:
 //   - t: fails the test if the event cannot be signed
@@ -38,8 +70,7 @@ const (
 //
 // Returns:
 //   - the HTTP status code
-//   - the calls the webhook answered
-func sendWebhook(t *testing.T, event *livekit.WebhookEvent, secret string) (int, []telephony.InboundRequest) {
+func (hook *testWebhook) send(t *testing.T, event *livekit.WebhookEvent, secret string) int {
 	t.Helper()
 	body, err := protojson.Marshal(event)
 	if err != nil {
@@ -57,16 +88,13 @@ func sendWebhook(t *testing.T, event *livekit.WebhookEvent, secret string) (int,
 	request := httptest.NewRequest(http.MethodPost, "/livekit/webhook", bytes.NewReader(body))
 	request.Header.Set("Authorization", token)
 
-	var answered []telephony.InboundRequest
-	handler := Webhook(auth.NewSimpleKeyProvider(testAPIKey, testAPISecret), func(request telephony.InboundRequest) {
-		answered = append(answered, request)
-	})
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-	return response.Code, answered
+	hook.handler.ServeHTTP(response, request)
+	return response.Code
 }
 
-// phoneJoined returns the event LiveKit sends when a phone joins a room.
+// phoneJoined returns the event LiveKit sends when the dispatch rule places a
+// phone in a room.
 //
 // Parameters:
 //   - roomName: the room the phone joins
@@ -75,68 +103,194 @@ func sendWebhook(t *testing.T, event *livekit.WebhookEvent, secret string) (int,
 //   - a participant_joined event for a SIP caller
 func phoneJoined(roomName string) *livekit.WebhookEvent {
 	return &livekit.WebhookEvent{
-		Event:       webhook.EventParticipantJoined,
-		Room:        &livekit.Room{Name: roomName},
-		Participant: &livekit.ParticipantInfo{Identity: "sip_caller", Kind: livekit.ParticipantInfo_SIP},
+		Id:        testEventID,
+		CreatedAt: testCreatedAt,
+		Event:     webhook.EventParticipantJoined,
+		Room:      &livekit.Room{Name: roomName},
+		Participant: &livekit.ParticipantInfo{
+			Identity: "sip_caller",
+			Kind:     livekit.ParticipantInfo_SIP,
+			Attributes: map[string]string{
+				livekit.AttrSIPDispatchRuleID: testRuleID,
+				livekit.AttrSIPPhoneNumber:    "+15551234567",
+				livekit.AttrSIPTrunkNumber:    "+16692011081",
+			},
+		},
+	}
+}
+
+// agentEvent returns the event LiveKit sends when the bridge's agent joins or
+// leaves a room.
+//
+// Parameters:
+//   - kind: the webhook's event, such as participant_left
+//
+// Returns:
+//   - the event for an agent in testRoomName
+func agentEvent(kind string) *livekit.WebhookEvent {
+	return &livekit.WebhookEvent{
+		Id:          testEventID,
+		CreatedAt:   testCreatedAt,
+		Event:       kind,
+		Room:        &livekit.Room{Name: testRoomName},
+		Participant: &livekit.ParticipantInfo{Identity: "agent-42", Kind: livekit.ParticipantInfo_STANDARD},
+	}
+}
+
+// expectPublished fails the test unless the webhook published exactly expected.
+//
+// Parameters:
+//   - t: fails the test on a mismatch
+//   - hook: the webhook under test
+//   - expected: the one event it should have published
+func expectPublished(t *testing.T, hook *testWebhook, expected *callsv1.CallEvent) {
+	t.Helper()
+	if len(hook.published) != 1 || !proto.Equal(hook.published[0], expected) {
+		t.Fatalf("expected %v, got %v", expected, hook.published)
 	}
 }
 
 func TestWebhookAnswersPhoneInCallRoom(t *testing.T) {
-	status, answered := sendWebhook(t, phoneJoined("call_test"), testAPISecret)
+	hook := newTestWebhook()
 
-	if status != http.StatusOK {
+	if status := hook.send(t, phoneJoined(testRoomName), testAPISecret); status != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", status)
 	}
-	expected := telephony.InboundRequest{RoomName: "call_test", ParticipantIdentity: "sip_caller"}
-	if len(answered) != 1 || answered[0] != expected {
-		t.Fatalf("expected to answer %+v, got %+v", expected, answered)
+
+	expected := telephony.InboundRequest{
+		From:                "+15551234567",
+		To:                  "+16692011081",
+		RoomName:            testRoomName,
+		ParticipantIdentity: "sip_caller",
+	}
+	if len(hook.answered) != 1 || hook.answered[0] != expected {
+		t.Fatalf("expected to answer %+v, got %+v", expected, hook.answered)
+	}
+}
+
+func TestWebhookAnswersRetriedWebhookOnce(t *testing.T) {
+	hook := newTestWebhook()
+
+	hook.send(t, phoneJoined(testRoomName), testAPISecret)
+	hook.send(t, phoneJoined(testRoomName), testAPISecret)
+
+	if len(hook.answered) != 1 {
+		t.Fatalf("expected one answer, got %+v", hook.answered)
 	}
 }
 
 func TestWebhookIgnoresAgentJoining(t *testing.T) {
-	event := phoneJoined("call_test")
-	event.Participant.Kind = livekit.ParticipantInfo_STANDARD
+	hook := newTestWebhook()
 
-	if _, answered := sendWebhook(t, event, testAPISecret); len(answered) != 0 {
-		t.Fatalf("expected no answer, got %+v", answered)
+	hook.send(t, agentEvent(webhook.EventParticipantJoined), testAPISecret)
+
+	if len(hook.answered) != 0 {
+		t.Fatalf("expected no answer, got %+v", hook.answered)
 	}
 }
 
 func TestWebhookIgnoresPhoneInOtherRoom(t *testing.T) {
-	if _, answered := sendWebhook(t, phoneJoined("outbound-test"), testAPISecret); len(answered) != 0 {
-		t.Fatalf("expected no answer, got %+v", answered)
+	hook := newTestWebhook()
+
+	hook.send(t, phoneJoined("meeting-test"), testAPISecret)
+
+	if len(hook.answered) != 0 || len(hook.published) != 0 {
+		t.Fatalf("expected no answer or event, got %+v and %v", hook.answered, hook.published)
+	}
+}
+
+func TestWebhookIgnoresOutboundPhone(t *testing.T) {
+	hook := newTestWebhook()
+	event := phoneJoined(testRoomName)
+	delete(event.Participant.Attributes, livekit.AttrSIPDispatchRuleID)
+
+	hook.send(t, event, testAPISecret)
+
+	if len(hook.answered) != 0 {
+		t.Fatalf("expected no answer, got %+v", hook.answered)
 	}
 }
 
 func TestWebhookIgnoresOtherEvents(t *testing.T) {
-	event := phoneJoined("call_test")
+	hook := newTestWebhook()
+	event := phoneJoined(testRoomName)
 	event.Event = webhook.EventParticipantLeft
 
-	if _, answered := sendWebhook(t, event, testAPISecret); len(answered) != 0 {
-		t.Fatalf("expected no answer, got %+v", answered)
+	hook.send(t, event, testAPISecret)
+
+	if len(hook.answered) != 0 {
+		t.Fatalf("expected no answer, got %+v", hook.answered)
 	}
 }
 
-func TestWebhookRejectsWrongSignature(t *testing.T) {
-	status, answered := sendWebhook(t, phoneJoined("call_test"), "wrong-secret")
+func TestWebhookPublishesPhoneJoining(t *testing.T) {
+	hook := newTestWebhook()
 
-	if status != http.StatusUnauthorized {
+	hook.send(t, phoneJoined(testRoomName), testAPISecret)
+
+	expectPublished(t, hook, &callsv1.CallEvent{
+		Id:         testEventID,
+		CallId:     telephony.CallID(testRoomName),
+		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
+		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
+			ParticipantId: "sip_caller",
+			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,
+		}},
+	})
+}
+
+func TestWebhookPublishesAgentJoining(t *testing.T) {
+	hook := newTestWebhook()
+
+	hook.send(t, agentEvent(webhook.EventParticipantJoined), testAPISecret)
+
+	expectPublished(t, hook, &callsv1.CallEvent{
+		Id:         testEventID,
+		CallId:     telephony.CallID(testRoomName),
+		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
+		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
+			ParticipantId: "agent-42",
+			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
+		}},
+	})
+}
+
+func TestWebhookPublishesAgentLeaving(t *testing.T) {
+	hook := newTestWebhook()
+
+	hook.send(t, agentEvent(webhook.EventParticipantLeft), testAPISecret)
+
+	expectPublished(t, hook, &callsv1.CallEvent{
+		Id:         testEventID,
+		CallId:     telephony.CallID(testRoomName),
+		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
+		Event: &callsv1.CallEvent_ParticipantLeft{ParticipantLeft: &callsv1.ParticipantLeft{
+			ParticipantId: "agent-42",
+		}},
+	})
+}
+
+func TestWebhookRejectsWrongSignature(t *testing.T) {
+	hook := newTestWebhook()
+
+	if status := hook.send(t, phoneJoined(testRoomName), "wrong-secret"); status != http.StatusUnauthorized {
 		t.Fatalf("expected status 401, got %d", status)
 	}
-	if len(answered) != 0 {
-		t.Fatalf("expected no answer, got %+v", answered)
+	if len(hook.answered) != 0 || len(hook.published) != 0 {
+		t.Fatalf("expected no answer or event, got %+v and %v", hook.answered, hook.published)
 	}
 }
 
 func TestWebhookRejectsOtherMethods(t *testing.T) {
-	handler := Webhook(auth.NewSimpleKeyProvider(testAPIKey, testAPISecret), func(request telephony.InboundRequest) {
-		t.Errorf("answered a GET request: %+v", request)
-	})
+	hook := newTestWebhook()
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/livekit/webhook", nil))
+	hook.handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/livekit/webhook", nil))
 
 	if response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != http.MethodPost {
 		t.Fatalf("expected 405 with Allow: POST, got %d %v", response.Code, response.Header())
+	}
+	if len(hook.answered) != 0 || len(hook.published) != 0 {
+		t.Fatalf("expected no answer or event, got %+v and %v", hook.answered, hook.published)
 	}
 }
 
@@ -160,12 +314,9 @@ func TestWebhookLogsRejectedSignature(t *testing.T) {
 	logs := captureLogs(t)
 
 	// Sign with a secret that the bridge does not hold
-	status, answered := sendWebhook(t, phoneJoined("call_test"), "other-secret")
-	if status != http.StatusUnauthorized {
+	hook := newTestWebhook()
+	if status := hook.send(t, phoneJoined(testRoomName), "other-secret"); status != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", status)
-	}
-	if len(answered) != 0 {
-		t.Fatalf("answered an unsigned webhook: %+v", answered)
 	}
 
 	// Check that the log names the reason and the sender

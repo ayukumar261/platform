@@ -37,6 +37,8 @@ type OutboundRequest struct {
 }
 
 type InboundRequest struct {
+	From                string
+	To                  string
 	RoomName            string
 	ParticipantIdentity string
 }
