@@ -26,6 +26,13 @@ else
   nats stream add CALL_EVENTS --config /etc/nats/call-events.json
 fi
 
+# Update the consumer if it exists, or create it
+if nats consumer info CALL_EVENTS worker >/dev/null 2>&1; then
+  nats consumer edit CALL_EVENTS worker --config /etc/nats/worker.json --force
+else
+  nats consumer add CALL_EVENTS worker --config /etc/nats/worker.json
+fi
+
 # Signal readiness to Docker Compose
 touch /tmp/call-events-ready
 wait "$server_pid"

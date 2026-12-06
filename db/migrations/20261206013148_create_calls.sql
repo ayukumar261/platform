@@ -1,0 +1,2 @@
+-- Create "calls" table
+CREATE TABLE "calls" ("id" uuid NOT NULL, "direction" text NULL, "from" text NULL, "to" text NULL, "started_at" timestamptz NULL, "answered_at" timestamptz NULL, "ended_at" timestamptz NULL, "ended_by" text NULL, "failure_code" text NULL, "failure_message" text NULL, PRIMARY KEY ("id"), CONSTRAINT "calls_direction_check" CHECK (direction = ANY (ARRAY['inbound'::text, 'outbound'::text])), CONSTRAINT "calls_ended_by_check" CHECK (ended_by = ANY (ARRAY['agent'::text, 'sip'::text, 'platform'::text])));

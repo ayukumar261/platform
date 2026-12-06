@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1
+
+# Begin a dependencies stage from base image
+FROM node:24-alpine AS deps
+RUN apk add --no-cache libc6-compat && corepack enable
+
+# Set working directory
+WORKDIR /app
+
+# Copy manifests to resolve workspace dependency graph
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc* ./
+COPY apps/worker/package.json apps/worker/package.json
+COPY packages/proto/package.json packages/proto/package.json
+COPY packages/typescript-config/package.json packages/typescript-config/package.json
+
+# Install all workspace dependencies
+RUN pnpm install --frozen-lockfile
+
+# Begin a builder stage from base image
+FROM node:24-alpine AS builder
+RUN apk add --no-cache libc6-compat && corepack enable
+
+# Set working directory
+WORKDIR /app
+
+# Copy fully installed workspace
+COPY --from=deps /app ./
+COPY . .
+
+# Build filtered workspace package
+RUN pnpm --filter worker build
+
+# Prune to a self-contained production bundle
+RUN pnpm --filter worker deploy --prod --legacy /out
+
+# Begin a runner stage from base image
+FROM node:24-alpine AS runner
+
+# Set working directory
+WORKDIR /app
+
+# Define environment variables
+ENV NODE_ENV=production
+
+# Copy the pruned production bundle
+COPY --from=builder /out ./
+
+# Drop root privileges
+USER node
+
+# Launch the compiled worker with Node
+CMD ["node", "dist/index.js"]
