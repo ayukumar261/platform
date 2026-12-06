@@ -57,6 +57,18 @@ jobs:
           cache-from: type=gha,scope=bridge
           cache-to: type=gha,mode=max,scope=bridge
 
+      - name: Push TypeScript worker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/worker/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/ayukumar261/platform-worker:latest
+            ghcr.io/ayukumar261/platform-worker:${{ github.sha }}
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker
+
       - name: Push NATS image
         uses: docker/build-push-action@v7
         with:
