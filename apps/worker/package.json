@@ -12,8 +12,10 @@
     "db:types": "kysely-codegen --env-file ../../.env --camel-case --exclude-pattern atlas_schema_revisions --out-file src/clients/database.types.ts && prettier --write src/clients/database.types.ts"
   },
   "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
     "@nats-io/jetstream": "3.5.0",
     "@nats-io/transport-node": "3.5.0",
+    "@repo/proto": "workspace:*",
     "kysely": "0.29.9",
     "pg": "8.23.1"
   },

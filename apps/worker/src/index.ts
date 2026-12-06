@@ -2,11 +2,14 @@
 import process from "node:process";
 
 // NATS
-import { jetstream } from "@nats-io/jetstream";
+import { type Consumer, jetstream } from "@nats-io/jetstream";
 import { connect } from "@nats-io/transport-node";
 
 // Clients
 import { createDatabase } from "./clients/database.ts";
+
+// Handlers
+import { handleCallEvent } from "./handlers/events/jetstream.ts";
 
 // Logs
 import { log } from "./lib/logs/index.ts";
@@ -39,12 +42,27 @@ async function main(): Promise<void> {
   });
 
   // Find the consumer that NATS creates on startup
+  let consumer: Consumer;
   try {
-    await jetstream(connection).consumers.get(STREAM, CONSUMER);
+    consumer = await jetstream(connection).consumers.get(STREAM, CONSUMER);
   } catch (error) {
     fatal("Find call events consumer failed", error);
   }
+  const messages = await consumer.consume();
+  log.info("Storing call events", { stream: STREAM, consumer: CONSUMER });
 
+  // Finish the current event and then stop
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => messages.stop());
+  }
+
+  const handle = handleCallEvent(database);
+  for await (const message of messages) {
+    await handle(message);
+  }
+
+  const error = await messages.closed();
+  if (error) fatal("Read call events failed", error);
   await connection.drain();
   await database.destroy();
   log.info("Worker stopped");
