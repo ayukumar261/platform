@@ -22,3 +22,13 @@ CREATE TABLE calls (
   failure_code text,
   failure_message text
 );
+
+-- Call Events
+CREATE TABLE call_events (
+  id uuid PRIMARY KEY,
+  call_id uuid NOT NULL REFERENCES calls (id),
+  type text NOT NULL,
+  occurred_at timestamptz NOT NULL,
+  payload jsonb NOT NULL
+);
+CREATE INDEX call_events_call_id_occurred_at_idx ON call_events (call_id, occurred_at);

@@ -10,6 +10,18 @@ export type Generated<T> =
     ? ColumnType<S, I | undefined, U>
     : ColumnType<T, T | undefined, T>;
 
+export type Json = JsonValue;
+
+export type JsonArray = JsonValue[];
+
+export type JsonObject = {
+  [x: string]: JsonValue | undefined;
+};
+
+export type JsonPrimitive = boolean | number | string | null;
+
+export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export interface Agents {
@@ -19,6 +31,14 @@ export interface Agents {
   provider: string;
   providerAgentId: string;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface CallEvents {
+  callId: string;
+  id: string;
+  occurredAt: Timestamp;
+  payload: Json;
+  type: string;
 }
 
 export interface Calls {
@@ -36,5 +56,6 @@ export interface Calls {
 
 export interface DB {
   agents: Agents;
+  callEvents: CallEvents;
   calls: Calls;
 }
