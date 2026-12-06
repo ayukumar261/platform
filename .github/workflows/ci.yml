@@ -6,6 +6,7 @@ on:
     paths:
       - "apps/api/**"
       - "apps/bridge/**"
+      - "apps/worker/**"
       - "packages/proto/**"
       - ".github/workflows/ci.yml"
 
@@ -42,6 +43,32 @@ jobs:
 
       - name: Build
         run: pnpm --filter api build
+
+  Worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        run: pnpm --filter worker lint
+
+      - name: Test
+        run: pnpm --filter worker test
+
+      - name: Build
+        run: pnpm --filter worker build
 
   Bridge:
     runs-on: ubuntu-latest
