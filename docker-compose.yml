@@ -178,6 +178,21 @@ services:
       kamailio:
         condition: service_started
 
+  worker:
+    image: ghcr.io/ayukumar261/platform-worker:latest
+    profiles: ["apps"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres?sslmode=disable
+      NATS_URL: nats://nats:4222
+    depends_on:
+      atlas:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
 volumes:
   postgres-data:
   redis-data:
