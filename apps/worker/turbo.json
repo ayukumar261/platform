@@ -3,6 +3,10 @@
   "tasks": {
     "build": {
       "outputs": ["dist/**"]
-    }
+    },
+    "dev": {
+      "passThroughEnv": ["DATABASE_URL"]
+    },
+    "test": {}
   }
 }
