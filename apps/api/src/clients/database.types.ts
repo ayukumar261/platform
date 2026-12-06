@@ -21,6 +21,20 @@ export interface Agents {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface Calls {
+  answeredAt: Timestamp | null;
+  direction: string | null;
+  endedAt: Timestamp | null;
+  endedBy: string | null;
+  failureCode: string | null;
+  failureMessage: string | null;
+  from: string | null;
+  id: string;
+  startedAt: Timestamp | null;
+  to: string | null;
+}
+
 export interface DB {
   agents: Agents;
+  calls: Calls;
 }
