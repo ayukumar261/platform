@@ -12,6 +12,8 @@
     "db:types": "kysely-codegen --env-file ../../.env --camel-case --exclude-pattern atlas_schema_revisions --out-file src/clients/database.types.ts && prettier --write src/clients/database.types.ts"
   },
   "dependencies": {
+    "@nats-io/jetstream": "3.5.0",
+    "@nats-io/transport-node": "3.5.0",
     "kysely": "0.29.9",
     "pg": "8.23.1"
   },

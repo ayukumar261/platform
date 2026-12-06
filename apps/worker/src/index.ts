@@ -1,14 +1,23 @@
 // Node.js
 import process from "node:process";
 
+// NATS
+import { jetstream } from "@nats-io/jetstream";
+import { connect } from "@nats-io/transport-node";
+
 // Clients
 import { createDatabase } from "./clients/database.ts";
 
 // Logs
 import { log } from "./lib/logs/index.ts";
 
+// Constants
+const STREAM = "CALL_EVENTS";
+const CONSUMER = "worker";
+
 export interface Configuration {
   databaseURL: string;
+  natsURL: string;
 }
 
 async function main(): Promise<void> {
@@ -21,6 +30,22 @@ async function main(): Promise<void> {
   }
   const database = createDatabase(configuration.databaseURL);
 
+  // Connect to NATS and retry forever
+  const connection = await connect({
+    servers: configuration.natsURL,
+    name: "worker",
+    waitOnFirstConnect: true,
+    maxReconnectAttempts: -1,
+  });
+
+  // Find the consumer that NATS creates on startup
+  try {
+    await jetstream(connection).consumers.get(STREAM, CONSUMER);
+  } catch (error) {
+    fatal("Find call events consumer failed", error);
+  }
+
+  await connection.drain();
   await database.destroy();
   log.info("Worker stopped");
 }
@@ -76,13 +101,24 @@ export function loadConfiguration(
     invalid.add("DATABASE_URL");
   }
 
+  // Require the NATS host and port
+  const natsURL = required("NATS_URL");
+  try {
+    const url = new URL(natsURL);
+    if (url.protocol !== "nats:" || !url.hostname || !url.port) {
+      invalid.add("NATS_URL");
+    }
+  } catch {
+    invalid.add("NATS_URL");
+  }
+
   // Report every invalid setting at once
   if (invalid.size > 0) {
     throw new Error(
       `Invalid environment variables: ${[...invalid].join(", ")}`,
     );
   }
-  return { databaseURL };
+  return { databaseURL, natsURL };
 }
 
 // Start the worker only when this file is run directly
