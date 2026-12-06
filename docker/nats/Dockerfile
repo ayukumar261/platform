@@ -17,6 +17,17 @@ COPY <<'JSON' /etc/nats/call-events.json
 }
 JSON
 
+# Redeliver events until the worker stores them
+COPY <<'JSON' /etc/nats/worker.json
+{
+  "durable_name": "worker",
+  "ack_policy": "explicit",
+  "deliver_policy": "all",
+  "ack_wait": 30000000000,
+  "max_deliver": -1
+}
+JSON
+
 COPY --chmod=755 start.sh /usr/local/bin/start-nats
 ENTRYPOINT ["/usr/local/bin/start-nats"]
 
