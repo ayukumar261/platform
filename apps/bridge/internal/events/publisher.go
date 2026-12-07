@@ -87,11 +87,11 @@ func (p *Publisher) Publish(event *callsv1.CallEvent) {
 	}
 }
 
-// encode fills in an event's missing ID and time, and wraps it in a message.
+// encode sets an ID, confirms time, and wraps the event in a message.
 //
 // The subject is "calls.v1." and the payload's field name, such as
 // calls.v1.agent_said. The event ID is also the message ID, so JetStream
-// stores an event once even if it is published twice.
+// stores the message once even if it is resent.
 //
 // Parameters:
 //   - event: the call event
@@ -111,9 +111,7 @@ func encode(event *callsv1.CallEvent) (*nats.Msg, error) {
 		return nil, errors.New("missing payload")
 	}
 
-	if event.Id == "" {
-		event.Id = uuid.NewString()
-	}
+	event.Id = uuid.NewString()
 	if event.OccurredAt == nil {
 		event.OccurredAt = timestamppb.Now()
 	}

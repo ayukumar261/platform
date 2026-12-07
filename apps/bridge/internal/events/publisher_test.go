@@ -56,7 +56,7 @@ func TestEncodeFillsInIDAndTime(t *testing.T) {
 	}
 }
 
-func TestEncodeKeepsGivenIDAndTime(t *testing.T) {
+func TestEncodeReplacesGivenIDButKeepsGivenTime(t *testing.T) {
 	occurredAt := timestamppb.New(time.Unix(1720000000, 0))
 	event := agentSaid()
 	event.Id = "EV_test"
@@ -67,8 +67,8 @@ func TestEncodeKeepsGivenIDAndTime(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id := message.Header.Get(jetstream.MsgIDHeader); id != "EV_test" {
-		t.Errorf("expected message ID EV_test, got %q", id)
+	if event.Id == "EV_test" || message.Header.Get(jetstream.MsgIDHeader) != event.Id {
+		t.Errorf("expected the message ID to be a new event ID, got %q and %q", message.Header.Get(jetstream.MsgIDHeader), event.Id)
 	}
 	if !proto.Equal(event.OccurredAt, occurredAt) {
 		t.Errorf("expected time %v, got %v", occurredAt, event.OccurredAt)

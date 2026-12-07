@@ -229,7 +229,6 @@ func TestWebhookPublishesPhoneJoining(t *testing.T) {
 	hook.send(t, phoneJoined(testRoomName), testAPISecret)
 
 	expectPublished(t, hook, &callsv1.CallEvent{
-		Id:         testEventID,
 		CallId:     telephony.CallID(testRoomName),
 		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
 		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
@@ -245,7 +244,6 @@ func TestWebhookPublishesAgentJoining(t *testing.T) {
 	hook.send(t, agentEvent(webhook.EventParticipantJoined), testAPISecret)
 
 	expectPublished(t, hook, &callsv1.CallEvent{
-		Id:         testEventID,
 		CallId:     telephony.CallID(testRoomName),
 		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
 		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
@@ -261,7 +259,6 @@ func TestWebhookPublishesAgentLeaving(t *testing.T) {
 	hook.send(t, agentEvent(webhook.EventParticipantLeft), testAPISecret)
 
 	expectPublished(t, hook, &callsv1.CallEvent{
-		Id:         testEventID,
 		CallId:     telephony.CallID(testRoomName),
 		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
 		Event: &callsv1.CallEvent_ParticipantLeft{ParticipantLeft: &callsv1.ParticipantLeft{

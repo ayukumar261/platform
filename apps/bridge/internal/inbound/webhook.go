@@ -94,7 +94,7 @@ func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest), publi
 }
 
 // participantEvent turns a phone or agent joining or leaving a call's room
-// into a call event, with LiveKit's event ID and time.
+// into a call event, with LiveKit's event time.
 //
 // Parameters:
 //   - event: the verified webhook
@@ -120,7 +120,6 @@ func participantEvent(event *livekit.WebhookEvent) *callsv1.CallEvent {
 	}
 
 	callEvent := &callsv1.CallEvent{
-		Id:         event.GetId(),
 		CallId:     callID,
 		OccurredAt: timestamppb.New(time.Unix(event.GetCreatedAt(), 0)),
 	}
