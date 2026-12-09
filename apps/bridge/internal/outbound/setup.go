@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	// Internal
-	"bridge/internal/clients"
+	"bridge/internal/reconcile"
 
 	// LiveKit
 	"github.com/livekit/protocol/livekit"
@@ -102,7 +102,7 @@ func ensureTrunk(ctx context.Context, sipClient *lksdk.SIPClient, declared *live
 
 	// Give the declared state to the first trunk that LiveKit can keep
 	for _, trunk := range namedTrunks {
-		replace, err := clients.ReconcileOutboundTrunk(ctx, sipClient, trunk, declared)
+		replace, err := reconcile.OutboundTrunk(ctx, sipClient, trunk, declared)
 		if err != nil {
 			return "", err
 		}

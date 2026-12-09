@@ -1,4 +1,4 @@
-package clients
+package reconcile
 
 import (
 	// Standard Library
@@ -11,7 +11,7 @@ import (
 	lksdk "github.com/livekit/server-sdk-go/v2"
 )
 
-// ReconcileInboundTrunk gives the LiveKit inbound trunk live the state that
+// InboundTrunk gives the LiveKit inbound trunk live the state that
 // declared holds, and sends nothing when LiveKit already has it.
 //
 // Parameters:
@@ -23,7 +23,8 @@ import (
 // Returns:
 //   - nil when the trunk already matches declared, or LiveKit accepted the update
 //   - an error if LiveKit rejects the update
-func ReconcileInboundTrunk(ctx context.Context, sipClient *lksdk.SIPClient, live, declared *livekit.SIPInboundTrunkInfo) error {
+func InboundTrunk(ctx context.Context, sipClient *lksdk.SIPClient, live, declared *livekit.SIPInboundTrunkInfo) error {
+	// Update the trunk only if a field differs
 	return reconcile(ctx, live, declared, inboundTrunkUpdate, func(ctx context.Context, update *livekit.SIPInboundTrunkUpdate) error {
 		_, err := sipClient.UpdateSIPInboundTrunk(ctx, &livekit.UpdateSIPInboundTrunkRequest{
 			SipTrunkId: live.SipTrunkId,
@@ -35,7 +36,7 @@ func ReconcileInboundTrunk(ctx context.Context, sipClient *lksdk.SIPClient, live
 	})
 }
 
-// ReconcileOutboundTrunk gives the LiveKit outbound trunk live the state that
+// OutboundTrunk gives the LiveKit outbound trunk live the state that
 // declared holds, and reports when the caller must replace the trunk instead.
 //
 // LiveKit cannot change a trunk's SIP headers, so a trunk that carries other
@@ -50,12 +51,13 @@ func ReconcileInboundTrunk(ctx context.Context, sipClient *lksdk.SIPClient, live
 // Returns:
 //   - true when the caller must replace the trunk, and false after an update or a match
 //   - an error if LiveKit rejects the update
-func ReconcileOutboundTrunk(ctx context.Context, sipClient *lksdk.SIPClient, live, declared *livekit.SIPOutboundTrunkInfo) (bool, error) {
-	// Ask the caller to replace a trunk whose headers LiveKit cannot change
+func OutboundTrunk(ctx context.Context, sipClient *lksdk.SIPClient, live, declared *livekit.SIPOutboundTrunkInfo) (bool, error) {
+	// Ask for a new trunk, since LiveKit can't change headers
 	if !maps.Equal(live.Headers, declared.Headers) {
 		return true, nil
 	}
 
+	// Update the trunk only if a field differs
 	err := reconcile(ctx, live, declared, outboundTrunkUpdate, func(ctx context.Context, update *livekit.SIPOutboundTrunkUpdate) error {
 		_, err := sipClient.UpdateSIPOutboundTrunk(ctx, &livekit.UpdateSIPOutboundTrunkRequest{
 			SipTrunkId: live.SipTrunkId,
@@ -68,7 +70,7 @@ func ReconcileOutboundTrunk(ctx context.Context, sipClient *lksdk.SIPClient, liv
 	return false, err
 }
 
-// ReconcileDispatchRule gives the LiveKit dispatch rule live the state that
+// DispatchRule gives the LiveKit dispatch rule live the state that
 // declared holds, and sends nothing when LiveKit already has it.
 //
 // Parameters:
@@ -80,7 +82,8 @@ func ReconcileOutboundTrunk(ctx context.Context, sipClient *lksdk.SIPClient, liv
 // Returns:
 //   - nil when the rule already matches declared, or LiveKit accepted the update
 //   - an error if LiveKit rejects the update
-func ReconcileDispatchRule(ctx context.Context, sipClient *lksdk.SIPClient, live, declared *livekit.SIPDispatchRuleInfo) error {
+func DispatchRule(ctx context.Context, sipClient *lksdk.SIPClient, live, declared *livekit.SIPDispatchRuleInfo) error {
+	// Update the rule only if a field differs
 	return reconcile(ctx, live, declared, dispatchRuleUpdate, func(ctx context.Context, update *livekit.SIPDispatchRuleUpdate) error {
 		_, err := sipClient.UpdateSIPDispatchRule(ctx, &livekit.UpdateSIPDispatchRuleRequest{
 			SipDispatchRuleId: live.SipDispatchRuleId,
@@ -111,6 +114,7 @@ func reconcile[L any, U any](
 	differences func(live, declared L) (U, bool),
 	send func(ctx context.Context, update U) error,
 ) error {
+	// Skip the request when nothing differs
 	update, differs := differences(live, declared)
 	if !differs {
 		return nil
@@ -131,10 +135,13 @@ func inboundTrunkUpdate(live, declared *livekit.SIPInboundTrunkInfo) (*livekit.S
 	update := &livekit.SIPInboundTrunkUpdate{}
 	differs := false
 
+	// Set the name if it differs
 	if live.Name != declared.Name {
 		update.Name = &declared.Name
 		differs = true
 	}
+
+	// Set the numbers if they differ
 	if !slices.Equal(live.Numbers, declared.Numbers) {
 		update.Numbers = &livekit.ListUpdate{Set: declared.Numbers}
 		differs = true
@@ -157,14 +164,19 @@ func outboundTrunkUpdate(live, declared *livekit.SIPOutboundTrunkInfo) (*livekit
 	update := &livekit.SIPOutboundTrunkUpdate{}
 	differs := false
 
+	// Set the name if it differs
 	if live.Name != declared.Name {
 		update.Name = &declared.Name
 		differs = true
 	}
+
+	// Set the address if it differs
 	if live.Address != declared.Address {
 		update.Address = &declared.Address
 		differs = true
 	}
+
+	// Set the numbers if they differ
 	if !slices.Equal(live.Numbers, declared.Numbers) {
 		update.Numbers = &livekit.ListUpdate{Set: declared.Numbers}
 		differs = true
@@ -186,14 +198,19 @@ func dispatchRuleUpdate(live, declared *livekit.SIPDispatchRuleInfo) (*livekit.S
 	update := &livekit.SIPDispatchRuleUpdate{}
 	differs := false
 
+	// Set the name if it differs
 	if live.Name != declared.Name {
 		update.Name = &declared.Name
 		differs = true
 	}
+
+	// Set the trunk IDs if they differ
 	if !slices.Equal(live.TrunkIds, declared.TrunkIds) {
 		update.TrunkIds = &livekit.ListUpdate{Set: declared.TrunkIds}
 		differs = true
 	}
+
+	// Set the room rule if it differs
 	if !sameRoomRule(live.Rule, declared.Rule) {
 		update.Rule = declared.Rule
 		differs = true
@@ -213,8 +230,12 @@ func dispatchRuleUpdate(live, declared *livekit.SIPDispatchRuleInfo) (*livekit.S
 func sameRoomRule(live, declared *livekit.SIPDispatchRule) bool {
 	liveIndividual := live.GetDispatchRuleIndividual()
 	declaredIndividual := declared.GetDispatchRuleIndividual()
+
+	// Match only if both rules give each call its own room, or neither does
 	if liveIndividual == nil || declaredIndividual == nil {
 		return liveIndividual == nil && declaredIndividual == nil
 	}
+
+	// Compare the room prefixes
 	return liveIndividual.RoomPrefix == declaredIndividual.RoomPrefix
 }

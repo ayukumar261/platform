@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	// Internal
-	"bridge/internal/clients"
+	"bridge/internal/reconcile"
 	"bridge/internal/telephony"
 
 	// LiveKit
@@ -126,7 +126,7 @@ func ensureTrunk(ctx context.Context, sipClient *lksdk.SIPClient, declared *live
 			continue
 		}
 
-		if err := clients.ReconcileInboundTrunk(ctx, sipClient, trunk, declared); err != nil {
+		if err := reconcile.InboundTrunk(ctx, sipClient, trunk, declared); err != nil {
 			return "", err
 		}
 		return trunk.SipTrunkId, nil
@@ -170,7 +170,7 @@ func ensureDispatchRule(ctx context.Context, sipClient *lksdk.SIPClient, declare
 			continue
 		}
 
-		return clients.ReconcileDispatchRule(ctx, sipClient, rule, declared)
+		return reconcile.DispatchRule(ctx, sipClient, rule, declared)
 	}
 
 	// Create a rule that puts each call in its own room
