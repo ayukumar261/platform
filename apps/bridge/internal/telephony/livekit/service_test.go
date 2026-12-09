@@ -319,6 +319,44 @@ func TestDialOutboundHangsUpWhenAudioFails(t *testing.T) {
 	}
 }
 
+func TestDialOutboundSkipsDialWhenJoinFails(t *testing.T) {
+	fake := &fakeLiveKit{}
+	service := testService(t, fake, &fakeMedia{})
+	service.join = func(context.Context, string, string) (transport, error) {
+		return nil, errors.New("join failed")
+	}
+
+	if _, err := dial(t, service); err == nil {
+		t.Fatal("expected a join error")
+	}
+
+	if len(fake.dialed) != 0 || len(fake.removed) != 0 {
+		t.Errorf("expected no phone to dial or remove, got %v and %v", fake.dialed, fake.removed)
+	}
+}
+
+func TestDialOutboundHangsUpWhenTheAttemptHasExpired(t *testing.T) {
+	fake := &fakeLiveKit{}
+	media := &fakeMedia{}
+	service := testService(t, fake, media)
+
+	// The setup deadline expired before anyone answered
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := service.DialOutbound(ctx, telephony.OutboundRequest{TrunkID: "ST_test", To: "+15550000003", RoomName: testRoomName})
+	if err == nil {
+		t.Fatal("expected a dial error")
+	}
+
+	if len(fake.removed) != 1 || fake.removed[0].Room != testRoomName {
+		t.Errorf("expected the phone to be removed, got %v", fake.removed)
+	}
+	if !media.closed() {
+		t.Error("expected the agent to leave the room")
+	}
+}
+
 func TestAttachInboundReadsCallNumbers(t *testing.T) {
 	fake := &fakeLiveKit{participant: phoneParticipant()}
 	service := testService(t, fake, &fakeMedia{})
