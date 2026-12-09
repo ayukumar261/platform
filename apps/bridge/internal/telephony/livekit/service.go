@@ -24,7 +24,10 @@ import (
 )
 
 // Constants
-const keypad = "0123456789*#ABCD"
+const (
+	keypad        = "0123456789*#ABCD"
+	hangUpTimeout = 5 * time.Second
+)
 
 type transport interface {
 	telephony.Audio
@@ -117,8 +120,8 @@ func (s *Service) DialOutbound(ctx context.Context, request telephony.OutboundRe
 
 // AttachInbound joins the room of a call that LiveKit has already answered.
 //
-// If the audio cannot start, AttachInbound leaves the caller on the line, so
-// that another attempt can answer them.
+// If the audio cannot start, AttachInbound hangs up on the caller and leaves
+// the room, so that nobody waits in silence on a call that has no agent.
 //
 // Parameters:
 //   - ctx: stops attaching early if it is cancelled or times out
@@ -134,7 +137,7 @@ func (s *Service) AttachInbound(ctx context.Context, request telephony.InboundRe
 		Identity: request.ParticipantIdentity,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("get phone participant: %w", err)
+		return nil, errors.Join(fmt.Errorf("get phone participant: %w", err), s.hangUp(ctx, request))
 	}
 	if participant.Kind != livekit.ParticipantInfo_SIP {
 		return nil, fmt.Errorf("participant %q is not a phone call", request.ParticipantIdentity)
@@ -143,11 +146,11 @@ func (s *Service) AttachInbound(ctx context.Context, request telephony.InboundRe
 	// Join the room and wait until the caller can hear the agent
 	media, err := s.join(ctx, request.RoomName, request.ParticipantIdentity)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, s.hangUp(ctx, request))
 	}
 	if err := media.WaitReady(ctx); err != nil {
 		media.Close()
-		return nil, err
+		return nil, errors.Join(err, s.hangUp(ctx, request))
 	}
 
 	info := telephony.Info{
@@ -159,6 +162,22 @@ func (s *Service) AttachInbound(ctx context.Context, request telephony.InboundRe
 		ParticipantIdentity: request.ParticipantIdentity,
 	}
 	return &call{transport: media, info: info, rooms: s.rooms}, nil
+}
+
+// hangUp removes the phone participant of a call that this attempt cannot
+// answer, so that the caller is not left in silence. A phone that already
+// left counts as hung up.
+//
+// Parameters:
+//   - ctx: the context of the attempt that failed, which can be expired
+//   - request: the room and the phone participant to remove
+//
+// Returns:
+//   - nil when the phone has left the room
+//   - an error if LiveKit cannot be reached or rejects the request
+func (s *Service) hangUp(ctx context.Context, request telephony.InboundRequest) error {
+	// Remove the phone even when the failed attempt has run out of time
+	return removePhone(context.WithoutCancel(ctx), s.rooms, request.RoomName, request.ParticipantIdentity)
 }
 
 type call struct {
@@ -214,22 +233,38 @@ func (c *call) SendDTMF(_ context.Context, digits string) error {
 //   - nil when the phone has left the room
 //   - an error if LiveKit cannot be reached or rejects the request
 func (c *call) End(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	// Remove the phone, which hangs up the call
-	_, err := c.rooms.RemoveParticipant(ctx, &livekit.RoomParticipantIdentity{
-		Room:     c.info.RoomName,
-		Identity: c.info.ParticipantIdentity,
-	})
-	var twirpErr twirp.Error
-	if errors.As(err, &twirpErr) && twirpErr.Code() == twirp.NotFound {
-		err = nil
-	}
+	err := removePhone(ctx, c.rooms, c.info.RoomName, c.info.ParticipantIdentity)
 
 	// Leave the room
 	c.Close()
 
+	return err
+}
+
+// removePhone removes a phone participant, which hangs up its call. A phone
+// that already left counts as hung up.
+//
+// Parameters:
+//   - ctx: stops the request early if it is cancelled or times out
+//   - rooms: the client that removes participants
+//   - roomName: the room that carries the call
+//   - identity: the phone participant to remove
+//
+// Returns:
+//   - nil when the phone has left the room
+//   - an error if LiveKit cannot be reached or rejects the request
+func removePhone(ctx context.Context, rooms *lksdk.RoomServiceClient, roomName, identity string) error {
+	// Remove the phone, which hangs up the call
+	ctx, cancel := context.WithTimeout(ctx, hangUpTimeout)
+	defer cancel()
+	_, err := rooms.RemoveParticipant(ctx, &livekit.RoomParticipantIdentity{
+		Room:     roomName,
+		Identity: identity,
+	})
+	var twirpErr twirp.Error
+	if errors.As(err, &twirpErr) && twirpErr.Code() == twirp.NotFound {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("remove phone participant: %w", err)
 	}
