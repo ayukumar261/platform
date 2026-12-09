@@ -9,6 +9,7 @@ import (
 
 	// Internal
 	"bridge/internal/agents"
+	"bridge/internal/inbound"
 	"bridge/internal/outbound"
 	"bridge/internal/relay"
 	"bridge/internal/telephony"
@@ -279,7 +280,7 @@ func TestCallsUseMatchingAgentAndHangUpIfAgentSetupFails(t *testing.T) {
 
 			// Check the selected agent as the bridge requests its session
 			provider := fakeAgent(func(_ context.Context, config agents.SessionConfig) (agents.Session, error) {
-				agentID := inboundAgentID
+				agentID := inbound.AgentID
 				if direction == "outbound" {
 					agentID = "outbound-agent"
 				}
@@ -368,7 +369,7 @@ func TestAnswerPublishesAgentHangingUp(t *testing.T) {
 	published := answerWithSession(t.Context(), true)
 
 	expectEvents(t, published[2:], []*callsv1.CallEvent{
-		{CallId: testCallID, Event: &callsv1.CallEvent_AgentStarted{AgentStarted: &callsv1.AgentStarted{ProviderAgentId: inboundAgentID, ProviderSessionId: "session-test"}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_AgentStarted{AgentStarted: &callsv1.AgentStarted{ProviderAgentId: inbound.AgentID, ProviderSessionId: "session-test"}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_AgentEnded{AgentEnded: &callsv1.AgentEnded{}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: callsv1.EndedBy_ENDED_BY_AGENT}}},
 	})

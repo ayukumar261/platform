@@ -106,7 +106,7 @@ func main() {
 	var calls sync.WaitGroup
 	answer := func(request telephony.InboundRequest) {
 		calls.Go(func() {
-			logger := slog.With("direction", telephony.Inbound, "call_id", telephony.CallID(request.RoomName))
+			logger := slog.With("direction", telephony.Inbound, "call_id", telephony.CallID(request.RoomName), "provider", provider.Name(), "provider_agent_id", inbound.AgentID)
 			logger.Info("Call started")
 			if err := bridge.Answer(running, request); err != nil {
 				logger.Error("Call failed", "error", err)
