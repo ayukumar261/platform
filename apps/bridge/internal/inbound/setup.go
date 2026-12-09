@@ -21,6 +21,9 @@ const (
 
 	// TODO: Remove for PostgreSQL-backed phone numbers
 	phoneNumber = "+16692011081"
+
+	// TODO: Delete when inbound calls choose their own agent
+	AgentID = "agent_41pN1ypfNG7t3egkf9rLKq"
 )
 
 // Setup makes sure LiveKit accepts calls to phoneNumber and places each one

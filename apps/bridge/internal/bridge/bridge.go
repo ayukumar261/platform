@@ -9,6 +9,7 @@ import (
 	// Internal
 	"bridge/internal/agents"
 	"bridge/internal/events"
+	"bridge/internal/inbound"
 	"bridge/internal/outbound"
 	"bridge/internal/relay"
 	"bridge/internal/telephony"
@@ -16,10 +17,6 @@ import (
 	// Call Events
 	callsv1 "proto/gen/go/calls/v1"
 )
-
-// Constants
-// TODO: Delete when inbound calls choose their own agent
-const inboundAgentID = "agent_41pN1ypfNG7t3egkf9rLKq"
 
 type Bridge struct {
 	calls    telephony.Service
@@ -58,7 +55,7 @@ func New(calls telephony.Service, provider agents.Provider, trunkIDs map[string]
 //   - nil when the call ends normally
 //   - an error if the call cannot be answered or fails
 func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) error {
-	recorder := b.newRecorder(telephony.CallID(request.RoomName), inboundAgentID)
+	recorder := b.newRecorder(telephony.CallID(request.RoomName), inbound.AgentID)
 	recorder.PublishCallStarted(callsv1.Direction_DIRECTION_INBOUND, request.From, request.To)
 
 	// Join the call, giving up if it takes too long
