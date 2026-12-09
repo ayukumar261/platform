@@ -102,17 +102,20 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		for _, rule := range f.dispatchRules {
-			if rule.SipDispatchRuleId == request.SipDispatchRuleId {
-				rule.Rule = request.GetUpdate().GetRule()
-				response = rule
-				break
-			}
-		}
-		if response == nil {
+		index := slices.IndexFunc(f.dispatchRules, func(rule *livekit.SIPDispatchRuleInfo) bool {
+			return rule.SipDispatchRuleId == request.SipDispatchRuleId
+		})
+		if index < 0 {
 			http.NotFound(w, r)
 			return
 		}
+		if trunkIDs := request.GetUpdate().GetTrunkIds(); trunkIDs != nil {
+			f.dispatchRules[index].TrunkIds = trunkIDs.Set
+		}
+		if rule := request.GetUpdate().GetRule(); rule != nil {
+			f.dispatchRules[index].Rule = rule
+		}
+		response = f.dispatchRules[index]
 	default:
 		http.NotFound(w, r)
 		return
@@ -142,17 +145,20 @@ func existingTrunks() []*livekit.SIPInboundTrunkInfo {
 	}}
 }
 
-// existingDispatchRules returns the inbound rule with the given room prefix.
+// existingDispatchRules returns the inbound rule with the given room prefix and
+// trunk ID.
 //
 // Parameters:
 //   - prefix: the start of each call room's name
+//   - trunkIDs: the trunks whose calls the rule dispatches
 //
 // Returns:
 //   - the rules as LiveKit lists them
-func existingDispatchRules(prefix string) []*livekit.SIPDispatchRuleInfo {
+func existingDispatchRules(prefix string, trunkIDs ...string) []*livekit.SIPDispatchRuleInfo {
 	return []*livekit.SIPDispatchRuleInfo{{
 		SipDispatchRuleId: testRuleID,
 		Name:              dispatchRuleName,
+		TrunkIds:          trunkIDs,
 		Rule: &livekit.SIPDispatchRule{Rule: &livekit.SIPDispatchRule_DispatchRuleIndividual{
 			DispatchRuleIndividual: &livekit.SIPDispatchRuleIndividual{RoomPrefix: prefix},
 		}},
@@ -206,7 +212,7 @@ func TestSetupCreatesTrunkAndDispatchRule(t *testing.T) {
 func TestSetupKeepsExistingTrunkAndDispatchRule(t *testing.T) {
 	fake := &fakeLiveKit{
 		trunks:        existingTrunks(),
-		dispatchRules: existingDispatchRules(telephony.RoomPrefix),
+		dispatchRules: existingDispatchRules(telephony.RoomPrefix, testTrunkID),
 	}
 	if err := setup(t, fake); err != nil {
 		t.Fatal(err)
@@ -221,7 +227,7 @@ func TestSetupKeepsExistingTrunkAndDispatchRule(t *testing.T) {
 func TestSetupReplacesOldRoomPrefix(t *testing.T) {
 	fake := &fakeLiveKit{
 		trunks:        existingTrunks(),
-		dispatchRules: existingDispatchRules("call-"),
+		dispatchRules: existingDispatchRules("call-", testTrunkID),
 	}
 	if err := setup(t, fake); err != nil {
 		t.Fatal(err)
@@ -243,7 +249,7 @@ func TestSetupReplacesOldTrunkNumber(t *testing.T) {
 			Name:       trunkName,
 			Numbers:    []string{"+17627013110"},
 		}},
-		dispatchRules: existingDispatchRules(telephony.RoomPrefix),
+		dispatchRules: existingDispatchRules(telephony.RoomPrefix, testTrunkID),
 	}
 	if err := setup(t, fake); err != nil {
 		t.Fatal(err)
@@ -255,6 +261,42 @@ func TestSetupReplacesOldTrunkNumber(t *testing.T) {
 	}
 	if !slices.Equal(fake.trunks[0].Numbers, []string{phoneNumber}) {
 		t.Errorf("expected number %q, got %v", phoneNumber, fake.trunks[0].Numbers)
+	}
+}
+
+func TestSetupFillsMissingDispatchRuleTrunkIDs(t *testing.T) {
+	fake := &fakeLiveKit{
+		trunks:        existingTrunks(),
+		dispatchRules: existingDispatchRules(telephony.RoomPrefix),
+	}
+	if err := setup(t, fake); err != nil {
+		t.Fatal(err)
+	}
+
+	expected := []string{"ListSIPInboundTrunk", "ListSIPDispatchRule", "UpdateSIPDispatchRule"}
+	if !slices.Equal(fake.calls, expected) {
+		t.Fatalf("expected calls %v, got %v", expected, fake.calls)
+	}
+	if !slices.Equal(fake.dispatchRules[0].TrunkIds, []string{testTrunkID}) {
+		t.Errorf("expected trunk IDs %v, got %v", []string{testTrunkID}, fake.dispatchRules[0].TrunkIds)
+	}
+}
+
+func TestSetupReplacesStaleDispatchRuleTrunkIDs(t *testing.T) {
+	fake := &fakeLiveKit{
+		trunks:        existingTrunks(),
+		dispatchRules: existingDispatchRules(telephony.RoomPrefix, "ST_deleted"),
+	}
+	if err := setup(t, fake); err != nil {
+		t.Fatal(err)
+	}
+
+	expected := []string{"ListSIPInboundTrunk", "ListSIPDispatchRule", "UpdateSIPDispatchRule"}
+	if !slices.Equal(fake.calls, expected) {
+		t.Fatalf("expected calls %v, got %v", expected, fake.calls)
+	}
+	if !slices.Equal(fake.dispatchRules[0].TrunkIds, []string{testTrunkID}) {
+		t.Errorf("expected trunk IDs %v, got %v", []string{testTrunkID}, fake.dispatchRules[0].TrunkIds)
 	}
 }
 
