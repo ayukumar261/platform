@@ -289,6 +289,28 @@ func TestDispatchRuleReplacesOldRoomPrefix(t *testing.T) {
 	}
 }
 
+func TestDispatchRuleRestoresRandomRoomNames(t *testing.T) {
+	fake := &fakeLiveKit{}
+
+	// Name rooms without a random suffix, so calls from one number share a room
+	live := dispatchRule("call", testTrunkID)
+	live.Rule.GetDispatchRuleIndividual().NoRandomness = true
+	declared := dispatchRule("call", testTrunkID)
+	if err := DispatchRule(t.Context(), testClient(t, fake), live, declared); err != nil {
+		t.Fatal(err)
+	}
+
+	want := &livekit.UpdateSIPDispatchRuleRequest{
+		SipDispatchRuleId: testRuleID,
+		Action: &livekit.UpdateSIPDispatchRuleRequest_Update{
+			Update: &livekit.SIPDispatchRuleUpdate{Rule: declared.Rule},
+		},
+	}
+	if len(fake.requests) != 1 || !proto.Equal(fake.requests[0], want) {
+		t.Errorf("expected a rule with random room names, got %v", fake.requests)
+	}
+}
+
 func TestDispatchRuleReplacesRuleThatSharesRooms(t *testing.T) {
 	fake := &fakeLiveKit{}
 	// Put every call in one shared room

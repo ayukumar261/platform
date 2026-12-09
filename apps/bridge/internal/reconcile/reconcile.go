@@ -9,6 +9,9 @@ import (
 	// LiveKit
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+
+	// Protobuf
+	"google.golang.org/protobuf/proto"
 )
 
 // InboundTrunk gives the LiveKit inbound trunk live the state that
@@ -210,32 +213,11 @@ func dispatchRuleUpdate(live, declared *livekit.SIPDispatchRuleInfo) (*livekit.S
 		differs = true
 	}
 
-	// Set the room rule if it differs
-	if !sameRoomRule(live.Rule, declared.Rule) {
+	// Set the room rule if any of its fields differ
+	if !proto.Equal(live.Rule, declared.Rule) {
 		update.Rule = declared.Rule
 		differs = true
 	}
 
 	return update, differs
-}
-
-// sameRoomRule reports whether live gives each call the room that declared names.
-//
-// Parameters:
-//   - live: the rule that LiveKit has
-//   - declared: the rule the bridge wants LiveKit to have
-//
-// Returns:
-//   - true when both rules put each call in its own room under the same prefix
-func sameRoomRule(live, declared *livekit.SIPDispatchRule) bool {
-	liveIndividual := live.GetDispatchRuleIndividual()
-	declaredIndividual := declared.GetDispatchRuleIndividual()
-
-	// Match only if both rules give each call its own room, or neither does
-	if liveIndividual == nil || declaredIndividual == nil {
-		return liveIndividual == nil && declaredIndividual == nil
-	}
-
-	// Compare the room prefixes
-	return liveIndividual.RoomPrefix == declaredIndividual.RoomPrefix
 }
