@@ -58,6 +58,12 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		request.Trunk.SipTrunkId = "ST_" + request.Trunk.Name
+		// Give a replacement trunk its own ID, as LiveKit does
+		if slices.ContainsFunc(f.trunks, func(trunk *livekit.SIPOutboundTrunkInfo) bool {
+			return trunk.SipTrunkId == request.Trunk.SipTrunkId
+		}) {
+			request.Trunk.SipTrunkId += "-2"
+		}
 		f.trunks = append(f.trunks, request.Trunk)
 		response = request.Trunk
 	case "UpdateSIPOutboundTrunk":
@@ -82,6 +88,22 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.trunks[index].Numbers = update.Numbers.Set
 		}
 		response = f.trunks[index]
+	case "DeleteSIPTrunk":
+		request := &livekit.DeleteSIPTrunkRequest{}
+		if err := proto.Unmarshal(body, request); err != nil {
+			f.t.Error(err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		index := slices.IndexFunc(f.trunks, func(trunk *livekit.SIPOutboundTrunkInfo) bool {
+			return trunk.SipTrunkId == request.SipTrunkId
+		})
+		if index < 0 {
+			http.NotFound(w, r)
+			return
+		}
+		response = &livekit.SIPTrunkInfo{SipTrunkId: f.trunks[index].SipTrunkId}
+		f.trunks = slices.Delete(f.trunks, index, index+1)
 	default:
 		http.NotFound(w, r)
 		return
@@ -227,6 +249,68 @@ func TestSetupReplacesOldTrunkNumber(t *testing.T) {
 		if trunk.Address != testKamailioAddress {
 			t.Errorf("expected address %q for %s, got %q", testKamailioAddress, trunk.Name, trunk.Address)
 		}
+	}
+}
+
+func TestSetupRecreatesTrunkWithoutCarrierHeader(t *testing.T) {
+	trunks := existingTrunks(testKamailioAddress)
+	// A carrier trunk that was created before the X-Carrier header existed
+	trunks[0].Headers = nil
+	fake := &fakeLiveKit{trunks: trunks}
+
+	trunkIDs, err := setup(t, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expected := []string{"ListSIPOutboundTrunk", "CreateSIPOutboundTrunk", "DeleteSIPTrunk", "ListSIPOutboundTrunk"}
+	if !slices.Equal(fake.calls, expected) {
+		t.Fatalf("expected calls %v, got %v", expected, fake.calls)
+	}
+	if len(fake.trunks) != len(carriers) {
+		t.Fatalf("expected %d trunks, got %d", len(carriers), len(fake.trunks))
+	}
+	// The recreated trunk replaces the one that lacked the header
+	if trunkIDs[carriers[0]] != "ST_"+trunkName+"-"+carriers[0]+"-2" {
+		t.Errorf("expected the new trunk ID, got %q", trunkIDs[carriers[0]])
+	}
+	for _, carrier := range carriers {
+		index := slices.IndexFunc(fake.trunks, func(trunk *livekit.SIPOutboundTrunkInfo) bool {
+			return trunk.Name == trunkName+"-"+carrier
+		})
+		if index < 0 {
+			t.Fatalf("expected a trunk for %s, got %v", carrier, fake.trunks)
+		}
+		if !maps.Equal(fake.trunks[index].Headers, map[string]string{"X-Carrier": carrier}) {
+			t.Errorf("unexpected headers for %s: %v", carrier, fake.trunks[index].Headers)
+		}
+	}
+}
+
+func TestSetupRemovesTrunkLeftByAnEarlierReplacement(t *testing.T) {
+	trunks := existingTrunks(testKamailioAddress)
+	leftover := &livekit.SIPOutboundTrunkInfo{
+		SipTrunkId: "ST_" + trunkName + "-" + carriers[0] + "-old",
+		Name:       trunkName + "-" + carriers[0],
+		Address:    testKamailioAddress,
+		Numbers:    []string{PhoneNumber},
+	}
+	fake := &fakeLiveKit{trunks: append([]*livekit.SIPOutboundTrunkInfo{leftover}, trunks...)}
+
+	trunkIDs, err := setup(t, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expected := []string{"ListSIPOutboundTrunk", "DeleteSIPTrunk", "ListSIPOutboundTrunk"}
+	if !slices.Equal(fake.calls, expected) {
+		t.Fatalf("expected calls %v, got %v", expected, fake.calls)
+	}
+	if len(fake.trunks) != len(carriers) {
+		t.Fatalf("expected %d trunks, got %d", len(carriers), len(fake.trunks))
+	}
+	if trunkIDs[carriers[0]] != "ST_"+trunkName+"-"+carriers[0] {
+		t.Errorf("expected the trunk that already matches, got %q", trunkIDs[carriers[0]])
 	}
 }
 
