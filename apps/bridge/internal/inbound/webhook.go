@@ -125,8 +125,13 @@ func participantEvent(event *livekit.WebhookEvent) *callsv1.CallEvent {
 		return nil
 	}
 
+	eventKind := event.GetEvent()
+	deliveryID := event.GetId()
+	name := eventKind + ":" + deliveryID
+	eventID := uuid.NewSHA1(webhookEventNamespace, []byte(name))
+
 	callEvent := &callsv1.CallEvent{
-		Id:         participantEventID(event),
+		Id:         eventID.String(),
 		CallId:     callID,
 		OccurredAt: timestamppb.New(time.Unix(event.GetCreatedAt(), 0)),
 	}
@@ -143,15 +148,4 @@ func participantEvent(event *livekit.WebhookEvent) *callsv1.CallEvent {
 		return nil
 	}
 	return callEvent
-}
-
-// participantEventID makes the same UUID for every delivery of one LiveKit event.
-//
-// Parameters:
-//   - event: the verified webhook with LiveKit's delivery ID and event kind
-//
-// Returns:
-//   - a version 5 UUID derived from the delivery ID and event kind
-func participantEventID(event *livekit.WebhookEvent) string {
-	return uuid.NewSHA1(webhookEventNamespace, []byte(event.GetEvent()+"\x00"+event.GetId())).String()
 }

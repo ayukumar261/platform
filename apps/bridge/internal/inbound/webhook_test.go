@@ -39,8 +39,8 @@ const (
 	testEventID   = "EV_test"
 	testCreatedAt = 1720000000
 	testRoomName  = "call_+15551234567_aB3xYz9QkLmN"
-	testJoinedID  = "713d5a06-6ac9-5d99-8ee2-47d3782b1288"
-	testLeftID    = "d89156b1-6270-532c-9901-893243a40034"
+	testJoinedID  = "a625d6a9-1630-55f1-b89e-82aa027fddbe"
+	testLeftID    = "472ec07f-447e-5857-b9a9-f066175b9ce4"
 )
 
 type testWebhook struct {
