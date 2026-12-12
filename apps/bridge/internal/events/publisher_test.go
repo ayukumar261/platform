@@ -16,6 +16,9 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+// Constants
+const testEventID = "0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e"
+
 // agentSaid returns an event without an ID or a time.
 //
 // Returns:
@@ -56,10 +59,10 @@ func TestEncodeFillsInIDAndTime(t *testing.T) {
 	}
 }
 
-func TestEncodeReplacesGivenIDButKeepsGivenTime(t *testing.T) {
+func TestEncodeKeepsGivenIDAndTime(t *testing.T) {
 	occurredAt := timestamppb.New(time.Unix(1720000000, 0))
 	event := agentSaid()
-	event.Id = "EV_test"
+	event.Id = testEventID
 	event.OccurredAt = occurredAt
 
 	message, err := encode(event)
@@ -67,11 +70,38 @@ func TestEncodeReplacesGivenIDButKeepsGivenTime(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if event.Id == "EV_test" || message.Header.Get(jetstream.MsgIDHeader) != event.Id {
-		t.Errorf("expected the message ID to be a new event ID, got %q and %q", message.Header.Get(jetstream.MsgIDHeader), event.Id)
+	if event.Id != testEventID || message.Header.Get(jetstream.MsgIDHeader) != testEventID {
+		t.Errorf("expected the message ID to stay %q, got %q and %q", testEventID, message.Header.Get(jetstream.MsgIDHeader), event.Id)
 	}
 	if !proto.Equal(event.OccurredAt, occurredAt) {
 		t.Errorf("expected time %v, got %v", occurredAt, event.OccurredAt)
+	}
+}
+
+func TestEncodeKeepsIDAcrossPublishes(t *testing.T) {
+	event := agentSaid()
+	first, err := encode(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := encode(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstID := first.Header.Get(jetstream.MsgIDHeader)
+	secondID := second.Header.Get(jetstream.MsgIDHeader)
+	if firstID == "" || secondID != firstID {
+		t.Errorf("expected one stable message ID, got %q then %q", firstID, secondID)
+	}
+}
+
+func TestEncodeRejectsNonUUIDID(t *testing.T) {
+	event := agentSaid()
+	event.Id = "EV_test"
+
+	if _, err := encode(event); err == nil {
+		t.Fatal("expected a non-UUID event ID to be rejected")
 	}
 }
 

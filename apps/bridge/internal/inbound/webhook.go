@@ -15,6 +15,9 @@ import (
 	// Call Events
 	callsv1 "proto/gen/go/calls/v1"
 
+	// UUID
+	"github.com/google/uuid"
+
 	// LiveKit
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
@@ -27,6 +30,9 @@ import (
 
 // Constants
 const recentWebhooks = 1024
+
+// Webhook Event Namespace
+var webhookEventNamespace = uuid.MustParse("8cb5ad37-ed01-4107-a909-2640d43b0d32")
 
 // Webhook handles LiveKit's webhooks. It publishes each phone or agent that
 // joins or leaves a call's room, and calls answer for each phone call that the
@@ -94,7 +100,7 @@ func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest), publi
 }
 
 // participantEvent turns a phone or agent joining or leaving a call's room
-// into a call event, with LiveKit's event time.
+// into a call event, with a stable UUID and LiveKit's event time.
 //
 // Parameters:
 //   - event: the verified webhook
@@ -119,7 +125,13 @@ func participantEvent(event *livekit.WebhookEvent) *callsv1.CallEvent {
 		return nil
 	}
 
+	eventKind := event.GetEvent()
+	deliveryID := event.GetId()
+	name := eventKind + ":" + deliveryID
+	eventID := uuid.NewSHA1(webhookEventNamespace, []byte(name))
+
 	callEvent := &callsv1.CallEvent{
+		Id:         eventID.String(),
 		CallId:     callID,
 		OccurredAt: timestamppb.New(time.Unix(event.GetCreatedAt(), 0)),
 	}
