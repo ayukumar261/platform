@@ -87,7 +87,7 @@ func (p *Publisher) Publish(event *callsv1.CallEvent) {
 	}
 }
 
-// encode sets an ID, confirms time, and wraps the event in a message.
+// encode fills in an event's missing ID and time, and wraps it in a message.
 //
 // The subject is "calls.v1." and the payload's field name, such as
 // calls.v1.agent_said. The event ID is also the message ID, so JetStream
@@ -98,7 +98,7 @@ func (p *Publisher) Publish(event *callsv1.CallEvent) {
 //
 // Returns:
 //   - the message for JetStream
-//   - an error if the call ID or payload is missing, or encoding fails
+//   - an error if the event ID is invalid, a field is missing, or encoding fails
 func encode(event *callsv1.CallEvent) (*nats.Msg, error) {
 	if event.GetCallId() == "" {
 		return nil, errors.New("missing call ID")
@@ -111,7 +111,11 @@ func encode(event *callsv1.CallEvent) (*nats.Msg, error) {
 		return nil, errors.New("missing payload")
 	}
 
-	event.Id = uuid.NewString()
+	if event.Id == "" {
+		event.Id = uuid.NewString()
+	} else if id, err := uuid.Parse(event.Id); err != nil || len(event.Id) != len(id.String()) {
+		return nil, errors.New("invalid event ID")
+	}
 	if event.OccurredAt == nil {
 		event.OccurredAt = timestamppb.Now()
 	}

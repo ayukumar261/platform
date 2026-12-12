@@ -18,6 +18,9 @@ import (
 	// Call Events
 	callsv1 "proto/gen/go/calls/v1"
 
+	// UUID
+	"github.com/google/uuid"
+
 	// LiveKit
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
@@ -36,6 +39,8 @@ const (
 	testEventID   = "EV_test"
 	testCreatedAt = 1720000000
 	testRoomName  = "call_+15551234567_aB3xYz9QkLmN"
+	testJoinedID  = "713d5a06-6ac9-5d99-8ee2-47d3782b1288"
+	testLeftID    = "d89156b1-6270-532c-9901-893243a40034"
 )
 
 type testWebhook struct {
@@ -179,6 +184,24 @@ func TestWebhookAnswersRetriedWebhookOnce(t *testing.T) {
 	}
 }
 
+func TestWebhookPublishesRetriedWebhookWithSameID(t *testing.T) {
+	hook := newTestWebhook()
+
+	hook.send(t, phoneJoined(testRoomName), testAPISecret)
+	hook.send(t, phoneJoined(testRoomName), testAPISecret)
+
+	if len(hook.published) != 2 {
+		t.Fatalf("expected two published deliveries, got %d", len(hook.published))
+	}
+	firstID := hook.published[0].GetId()
+	if _, err := uuid.Parse(firstID); err != nil {
+		t.Fatalf("expected a UUID event ID, got %q: %v", firstID, err)
+	}
+	if secondID := hook.published[1].GetId(); secondID != firstID {
+		t.Errorf("expected the same event ID twice, got %q then %q", firstID, secondID)
+	}
+}
+
 func TestWebhookIgnoresAgentJoining(t *testing.T) {
 	hook := newTestWebhook()
 
@@ -229,6 +252,7 @@ func TestWebhookPublishesPhoneJoining(t *testing.T) {
 	hook.send(t, phoneJoined(testRoomName), testAPISecret)
 
 	expectPublished(t, hook, &callsv1.CallEvent{
+		Id:         testJoinedID,
 		CallId:     telephony.CallID(testRoomName),
 		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
 		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
@@ -244,6 +268,7 @@ func TestWebhookPublishesAgentJoining(t *testing.T) {
 	hook.send(t, agentEvent(webhook.EventParticipantJoined), testAPISecret)
 
 	expectPublished(t, hook, &callsv1.CallEvent{
+		Id:         testJoinedID,
 		CallId:     telephony.CallID(testRoomName),
 		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
 		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
@@ -259,6 +284,7 @@ func TestWebhookPublishesAgentLeaving(t *testing.T) {
 	hook.send(t, agentEvent(webhook.EventParticipantLeft), testAPISecret)
 
 	expectPublished(t, hook, &callsv1.CallEvent{
+		Id:         testLeftID,
 		CallId:     telephony.CallID(testRoomName),
 		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
 		Event: &callsv1.CallEvent_ParticipantLeft{ParticipantLeft: &callsv1.ParticipantLeft{
