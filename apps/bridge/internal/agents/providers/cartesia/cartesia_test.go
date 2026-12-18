@@ -311,6 +311,28 @@ func TestEventsKeepWordsOfTurnCutOffByHangUp(t *testing.T) {
 	}
 }
 
+func TestEventsKeepWordsWhenTurnEndsWithoutFinalText(t *testing.T) {
+	provider := fakeCartesia(t, func(conn *websocket.Conn) {
+		if !send(t, conn,
+			map[string]any{"type": "turn_output_text_delta", "role": "assistant", "text": "Hi"},
+			map[string]any{"type": "turn_output_text_delta", "role": "assistant", "text": " there."},
+			map[string]any{"type": "turn_ended", "role": "assistant", "text": ""},
+			map[string]any{"type": "turn_ended", "role": "assistant", "text": ""},
+		) {
+			return
+		}
+		closeWith(t, conn, websocket.CloseNormalClosure)
+	})
+	session := start(t, provider)
+
+	expected := []agents.Event{
+		{Type: agents.Transcript, Role: agents.Assistant, Text: "Hi there."},
+	}
+	if events := collect(session); !reflect.DeepEqual(events, expected) {
+		t.Fatalf("expected %+v, got %+v", expected, events)
+	}
+}
+
 func TestEventsSkipNonFatalErrors(t *testing.T) {
 	provider := fakeCartesia(t, func(conn *websocket.Conn) {
 		if !send(t, conn, map[string]any{"type": "error", "code": "invalid_event", "fatal": false}) {

@@ -269,6 +269,9 @@ func (s *session) read() {
 		case "turn_ended":
 			// Prefer the final text over the collected words
 			if message.Role == agents.Assistant {
+				if message.Text == "" {
+					message.Text = strings.TrimSpace(spoken)
+				}
 				spoken = ""
 			}
 
