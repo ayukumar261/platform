@@ -27,6 +27,7 @@ const (
 type fakeCall struct {
 	audio   chan []byte
 	done    chan struct{}
+	err     error
 	endErr  error
 	actions []string
 }
@@ -111,11 +112,11 @@ func (c *fakeCall) Info() telephony.Info { return telephony.Info{} }
 //   - a channel that closes once the call ends
 func (c *fakeCall) Done() <-chan struct{} { return c.done }
 
-// Err returns nil, because the fake call never fails.
+// Err returns why the call failed.
 //
 // Returns:
-//   - nil, always
-func (c *fakeCall) Err() error { return nil }
+//   - err, which is nil unless the test sets it
+func (c *fakeCall) Err() error { return c.err }
 
 // hangUp ends the call, as the caller hanging up would.
 func (c *fakeCall) hangUp() {
@@ -393,6 +394,17 @@ func TestConnectPublishesAgentEndedWhenCallerHangsUp(t *testing.T) {
 	expected := []string{"agent_started " + testSessionID, "agent_ended"}
 	if !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected %v, got %v", expected, recorder.published)
+	}
+}
+
+func TestConnectReportsPlatformEndingLostCall(t *testing.T) {
+	call, session := fakes()
+	call.err = errors.New("disconnected")
+	call.hangUp()
+
+	endedBy, err := Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, &fakeRecorder{})
+	if !errors.Is(err, call.err) || endedBy != callsv1.EndedBy_ENDED_BY_PLATFORM {
+		t.Fatalf("expected the platform to end the call with %v, got %s and %v", call.err, endedBy, err)
 	}
 }
 

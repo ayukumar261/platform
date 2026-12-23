@@ -120,7 +120,12 @@ func converse(ctx context.Context, call telephony.Call, session agents.Session, 
 			return callsv1.EndedBy_ENDED_BY_PLATFORM, ctx.Err()
 		case <-call.Done():
 			recorder.PublishAgentEnded()
-			return callsv1.EndedBy_ENDED_BY_SIP, call.Err()
+
+			// Stop if the connection was lost
+			if err := call.Err(); err != nil {
+				return callsv1.EndedBy_ENDED_BY_PLATFORM, err
+			}
+			return callsv1.EndedBy_ENDED_BY_SIP, nil
 		case event, ok := <-session.Events():
 			// Stop if the session failed, since AgentFailed records its end
 			if !ok && session.Err() != nil {
