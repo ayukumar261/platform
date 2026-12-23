@@ -12,13 +12,13 @@ import (
 
 	// Internal
 	"bridge/internal/telephony"
-
-	// UUID
-	"github.com/google/uuid"
 )
 
 // Constants
-const callBody = `{"to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`
+const (
+	callID   = "7f89fb58-646e-44f1-b91c-a430c06bc912"
+	callBody = `{"callId":"` + callID + `","to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`
+)
 
 // callRequest prepares a private request without contacting a carrier.
 //
@@ -45,24 +45,18 @@ func TestHandlerStartsAcceptedCall(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("expected 202, got %d: %s", response.Code, response.Body)
 	}
-	var accepted struct {
-		CallID string `json:"callId"`
-	}
-	decoder := json.NewDecoder(response.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&accepted); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := uuid.Parse(accepted.CallID); err != nil {
-		t.Fatalf("unexpected acceptance: %+v", accepted)
+	if response.Body.Len() != 0 {
+		t.Fatalf("expected no body, got %s", response.Body)
 	}
 	if len(started) != 1 {
 		t.Fatalf("expected one call, got %d", len(started))
 	}
-	call := started[0]
-	expected := Request{RoomName: call.RoomName, To: "+15551234567", Provider: "cartesia", ProviderAgentID: "agent_123"}
-	if call != expected || !strings.HasPrefix(call.RoomName, "call_+15551234567_") || telephony.CallID(call.RoomName) != accepted.CallID {
-		t.Fatalf("unexpected dial request for call %s: %+v", accepted.CallID, call)
+	expected := Request{RoomName: "call_+15551234567_" + callID, To: "+15551234567", Provider: "cartesia", ProviderAgentID: "agent_123"}
+	if started[0] != expected {
+		t.Fatalf("expected %+v, got %+v", expected, started[0])
+	}
+	if got := telephony.CallID(started[0].RoomName); got != callID {
+		t.Fatalf("expected call ID %q, got %q", callID, got)
 	}
 }
 
@@ -86,21 +80,23 @@ func TestHandlerRejectsRequestsBeforeDialing(t *testing.T) {
 		{name: "malformed JSON", body: `{`, status: 400},
 		{name: "null", body: `null`, status: 400},
 		{name: "array", body: `[]`, status: 400},
-		{name: "missing number", body: `{}`, status: 400},
-		{name: "numeric number", body: `{"to":15551234567}`, status: 400},
-		{name: "local number", body: `{"to":"5551234567"}`, status: 400},
-		{name: "zero country code", body: `{"to":"+0123456789"}`, status: 400},
-		{name: "long number", body: `{"to":"+1234567890123456"}`, status: 400},
-		{name: "number suffix", body: `{"to":"+15551234567\n"}`, status: 400},
-		{name: "SIP address", body: `{"to":"sip:someone@example.com"}`, status: 400},
-		{name: "missing provider", body: `{"to":"+15551234567","providerAgentId":"agent_123"}`, status: 400},
-		{name: "blank provider", body: `{"to":"+15551234567","provider":" ","providerAgentId":"agent_123"}`, status: 400},
-		{name: "unknown provider", body: `{"to":"+15551234567","provider":"unknown","providerAgentId":"agent_123"}`, status: 400},
-		{name: "missing provider agent ID", body: `{"to":"+15551234567","provider":"cartesia"}`, status: 400},
-		{name: "blank provider agent ID", body: `{"to":"+15551234567","provider":"cartesia","providerAgentId":" "}`, status: 400},
-		{name: "unknown field", body: `{"to":"+15551234567","carrier":"telnyx"}`, status: 400},
-		{name: "trailing JSON", body: `{"to":"+15551234567"} {}`, status: 400},
-		{name: "trailing garbage", body: `{"to":"+15551234567"} garbage`, status: 400},
+		{name: "missing call ID", body: `{"to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`, status: 400},
+		{name: "malformed call ID", body: `{"callId":"wrong","to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`, status: 400},
+		{name: "missing number", body: `{"callId":"` + callID + `"}`, status: 400},
+		{name: "numeric number", body: `{"callId":"` + callID + `","to":15551234567}`, status: 400},
+		{name: "local number", body: `{"callId":"` + callID + `","to":"5551234567"}`, status: 400},
+		{name: "zero country code", body: `{"callId":"` + callID + `","to":"+0123456789"}`, status: 400},
+		{name: "long number", body: `{"callId":"` + callID + `","to":"+1234567890123456"}`, status: 400},
+		{name: "number suffix", body: `{"callId":"` + callID + `","to":"+15551234567\n"}`, status: 400},
+		{name: "SIP address", body: `{"callId":"` + callID + `","to":"sip:someone@example.com"}`, status: 400},
+		{name: "missing provider", body: `{"callId":"` + callID + `","to":"+15551234567","providerAgentId":"agent_123"}`, status: 400},
+		{name: "blank provider", body: `{"callId":"` + callID + `","to":"+15551234567","provider":" ","providerAgentId":"agent_123"}`, status: 400},
+		{name: "unknown provider", body: `{"callId":"` + callID + `","to":"+15551234567","provider":"unknown","providerAgentId":"agent_123"}`, status: 400},
+		{name: "missing provider agent ID", body: `{"callId":"` + callID + `","to":"+15551234567","provider":"cartesia"}`, status: 400},
+		{name: "blank provider agent ID", body: `{"callId":"` + callID + `","to":"+15551234567","provider":"cartesia","providerAgentId":" "}`, status: 400},
+		{name: "unknown field", body: `{"callId":"` + callID + `","to":"+15551234567","carrier":"telnyx"}`, status: 400},
+		{name: "trailing JSON", body: `{"callId":"` + callID + `","to":"+15551234567"} {}`, status: 400},
+		{name: "trailing garbage", body: `{"callId":"` + callID + `","to":"+15551234567"} garbage`, status: 400},
 		{name: "large body", body: `{"to":"` + strings.Repeat("1", 5000) + `"}`, status: 413},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -143,23 +139,6 @@ func TestHandlerRejectsCallsOnceTheBridgeIsStopping(t *testing.T) {
 	handler.ServeHTTP(response, callRequest(callBody))
 	if response.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d", response.Code)
-	}
-}
-
-func TestHandlerAssignsDistinctIDs(t *testing.T) {
-	var ids []string
-	handler := NewHandler(t.Context(), "test-bridge-token", "cartesia", func(request Request) {
-		ids = append(ids, telephony.CallID(request.RoomName))
-	})
-	for range 2 {
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, callRequest(callBody))
-		if response.Code != http.StatusAccepted {
-			t.Fatalf("unexpected status %d", response.Code)
-		}
-	}
-	if len(ids) != 2 || ids[0] == ids[1] {
-		t.Fatalf("expected two distinct call IDs, got %v", ids)
 	}
 }
 

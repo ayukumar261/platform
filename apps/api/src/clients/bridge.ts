@@ -26,15 +26,18 @@ export class BridgeClient implements Bridge {
    * after it has accepted the request, so this client never retries a POST.
    * Each new request can place another call.
    *
-   * @param request - The checked destination number and the agent to connect.
-   * @returns The bridge's ID for the accepted call.
+   * The error code "call_unconfirmed" means the call may have started. Every
+   * other error means it did not.
+   *
+   * @param request - The call's ID, checked destination number, and agent.
+   * @returns Resolves once the bridge accepts the call.
    * @throws ServiceUnavailableError when the bridge is unreachable or stopping.
-   * @throws BadGatewayError when the bridge rejects or misformats its reply.
+   * @throws BadGatewayError when the bridge rejects the request.
    */
-  async createCall(request: CallRequest): Promise<{ callId: string }> {
+  async createCall(request: CallRequest): Promise<void> {
     let response: Response;
     try {
-      // Send one request with a deadline and a private credential
+      // Send the request once
       response = await fetch(this.url, {
         method: "POST",
         headers: {
@@ -42,6 +45,7 @@ export class BridgeClient implements Bridge {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          callId: request.callId,
           to: request.to,
           provider: request.provider,
           providerAgentId: request.providerAgentId,
@@ -50,18 +54,29 @@ export class BridgeClient implements Bridge {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error) {
-      // Keep the transport failure, which tells a timeout from a refused connection
+      const { cause } = error as { cause?: { code?: string } };
+
+      // Handle an unreachable bridge
+      if (cause?.code === "ECONNREFUSED" || cause?.code === "ENOTFOUND") {
+        throw new ServiceUnavailableError({
+          code: "bridge_unavailable",
+          message: "The bridge is not accepting calls.",
+          cause: error,
+        });
+      }
+
+      // Handle an unknown outcome
       throw new ServiceUnavailableError({
         code: "bridge_unavailable",
         message:
-          "Could not confirm call acceptance. The call may already have started.",
+          "The bridge is not accepting calls.",
         cause: error,
       });
     }
 
-    // Reject unsuccessful replies without exposing their contents
+    // Reject unsuccessful replies
+    await response.body?.cancel();
     if (response.status !== 202) {
-      await response.body?.cancel();
       if (response.status === 503) {
         throw new ServiceUnavailableError({
           code: "bridge_unavailable",
@@ -74,33 +89,5 @@ export class BridgeClient implements Bridge {
         context: { bridge_status: response.status },
       });
     }
-
-    // Check the reply before forwarding it to the caller
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      throw new BadGatewayError({
-        code: "invalid_bridge_response",
-        message:
-          "Could not read call acceptance. The call may already have started.",
-      });
-    }
-    if (
-      typeof body !== "object" ||
-      body === null ||
-      !("callId" in body) ||
-      typeof body.callId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
-        body.callId,
-      )
-    ) {
-      throw new BadGatewayError({
-        code: "invalid_bridge_response",
-        message:
-          "Could not read call acceptance. The call may already have started.",
-      });
-    }
-    return { callId: body.callId };
   }
 }

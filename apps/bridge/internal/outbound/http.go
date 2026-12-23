@@ -17,6 +17,9 @@ import (
 	// Internal
 	"bridge/internal/httperror"
 	"bridge/internal/telephony"
+
+	// UUID
+	"github.com/google/uuid"
 )
 
 // Configuration
@@ -55,12 +58,13 @@ func NewHandler(running context.Context, token, provider string, dial func(Reque
 // ServeHTTP validates a request, starts its call, and returns HTTP 202.
 //
 // Acceptance means that work was scheduled in this process, not that the phone
-// answered. A process restart loses this work. Each POST starts a new call;
-// callers must not automatically retry a request after an ambiguous timeout.
-// httperror.Handler sends and logs every rejection.
+// answered. A process restart loses this work. The caller chooses the call ID,
+// which the bridge's logs and events use. Each POST starts a new call, even with
+// a repeated ID, so callers must not automatically retry a request after an
+// ambiguous timeout. httperror.Handler sends and logs every rejection.
 //
 // Parameters:
-//   - w: receives HTTP 202 with the call ID, or an error envelope
+//   - w: receives HTTP 202 with no body, or an error envelope
 //   - r: an authenticated POST /call request
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	httperror.Handler(h.accept).ServeHTTP(w, r)
@@ -69,7 +73,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // accept validates a request, starts its call, and replies with HTTP 202.
 //
 // Parameters:
-//   - w: receives HTTP 202 with the call ID once the call is scheduled
+//   - w: receives HTTP 202 with no body once the call is scheduled
 //   - r: the POST /call request to check
 //
 // Returns:
@@ -109,6 +113,7 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	var body struct {
+		CallID          string `json:"callId"`
 		To              string `json:"to"`
 		Provider        string `json:"provider"`
 		ProviderAgentID string `json:"providerAgentId"`
@@ -128,7 +133,12 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 		if errors.As(err, &tooLarge) {
 			return httperror.PayloadTooLarge("payload_too_large", "Keep the request body within 4 KB.")
 		}
-		return httperror.BadRequest("invalid_request", "Provide one JSON object containing only to, provider, and providerAgentId.")
+		return httperror.BadRequest("invalid_request", "Provide one JSON object containing only callId, to, provider, and providerAgentId.")
+	}
+
+	// Require a call ID
+	if uuid.Validate(body.CallID) != nil {
+		return httperror.BadRequest("invalid_call_id", "Provide callId as a UUID.")
 	}
 
 	// Check the destination before starting any work
@@ -149,21 +159,8 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 		return httperror.ServiceUnavailable("bridge_unavailable", "The bridge is stopping.")
 	}
 
-	// Start the call, then return the call ID that the bridge's logs and events use
-	request := Request{RoomName: telephony.RoomName(body.To), To: body.To, Provider: body.Provider, ProviderAgentID: body.ProviderAgentID}
-	h.dial(request)
-	writeJSON(w, http.StatusAccepted, map[string]string{"callId": telephony.CallID(request.RoomName)})
+	// Start the call
+	h.dial(Request{RoomName: telephony.RoomName(body.To, body.CallID), To: body.To, Provider: body.Provider, ProviderAgentID: body.ProviderAgentID})
+	w.WriteHeader(http.StatusAccepted)
 	return nil
-}
-
-// writeJSON sets the status and content type before encoding the response.
-//
-// Parameters:
-//   - w: receives the response
-//   - status: the HTTP status code
-//   - body: the value to encode as JSON
-func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(body)
 }

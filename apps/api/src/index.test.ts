@@ -33,7 +33,6 @@ const TEST_ENVIRONMENT = {
   BRIDGE_URL: "http://127.0.0.1:8080",
   DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
 };
-const TEST_CALL_ID = "20bcefc3-f22d-5e65-a10c-ab17eb921376";
 const ALLOWED_PHONE_NUMBER = "+19452412002";
 const AGENT_ID = "019a8f3e-7c1d-7b2a-9e4f-3c5d6e7f8a9b";
 const STORED_AGENT = { provider: "cartesia", provider_agent_id: "agent_123" };
@@ -131,7 +130,7 @@ function captureLogs(t: TestContext): () => Record<string, unknown>[] {
 }
 
 test("health probes need no token and unknown routes return JSON", async (t) => {
-  const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
+  const createCall = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
@@ -378,7 +377,7 @@ test("a call we could not confirm names the transport failure under it", async (
 
 test("an accepted call records its agent and call ID without the number", async (t) => {
   const logs = captureLogs(t);
-  const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
+  const createCall = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
@@ -389,11 +388,12 @@ test("an accepted call records its agent and call ID without the number", async 
     JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
   );
   assert.equal(response.status, 202);
+  const { callId } = (await response.json()) as { callId: string };
 
   // Check that the log ties the call to its agent without the number
   const [entry] = logs();
   assert.equal(entry?.msg, "Call accepted");
-  assert.equal(entry?.call_id, TEST_CALL_ID);
+  assert.equal(entry?.call_id, callId);
   assert.equal(entry?.agent_id, AGENT_ID);
   assert.equal(entry?.provider, "cartesia");
   assert.equal(entry?.provider_agent_id, "agent_123");

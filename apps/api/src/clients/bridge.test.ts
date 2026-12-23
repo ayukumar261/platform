@@ -15,12 +15,12 @@ import { BridgeClient } from "./bridge.ts";
 
 // Constants
 const REQUEST = {
+  callId: "7f89fb58-646e-44f1-b91c-a430c06bc912",
   to: "+15551234567",
   provider: "cartesia",
   providerAgentId: "agent_123",
 };
 const BRIDGE_API_TOKEN = "private-token";
-const BRIDGE_CALL_ID = "20bcefc3-f22d-5e65-a10c-ab17eb921376";
 
 /**
  * listen serves a test handler on an unused local port.
@@ -71,59 +71,30 @@ test("failed bridge responses are mapped without leaking bodies or retrying", as
   }
 });
 
-test("accepted calls return the bridge's call ID", async (t) => {
-  const url = await listen(t, (req, res) => {
-    req.resume();
-    res.writeHead(202, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ callId: BRIDGE_CALL_ID }));
+test("an accepted call sends its ID, number, and agent once", async (t) => {
+  const bodies: unknown[] = [];
+  const url = await listen(t, async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+    res.writeHead(202);
+    res.end();
   });
-  assert.deepEqual(
-    await new BridgeClient(url, BRIDGE_API_TOKEN).createCall(REQUEST),
-    { callId: BRIDGE_CALL_ID },
+  await new BridgeClient(url, BRIDGE_API_TOKEN).createCall(REQUEST);
+  assert.deepEqual(bodies, [REQUEST]);
+});
+
+test("a timeout leaves the call unconfirmed without retrying", async (t) => {
+  let requests = 0;
+  const url = await listen(t, (req) => {
+    requests++;
+    req.resume();
+  });
+  await assert.rejects(
+    new BridgeClient(url, BRIDGE_API_TOKEN, 100).createCall(REQUEST),
+    { name: "ServiceUnavailableError", code: "call_unconfirmed" },
   );
-});
-
-test("invalid acceptance replies cannot become successful API responses", async (t) => {
-  for (const body of [
-    "not JSON",
-    "null",
-    "{}",
-    '{"callId":"wrong"}',
-    '{"callId":123}',
-    '{"callId":"7f89fb58-646e-44f1-b91c-a430c06bc912"}',
-  ]) {
-    let requests = 0;
-    const url = await listen(t, (req, res) => {
-      requests++;
-      req.resume();
-      res.writeHead(202, { "Content-Type": "application/json" });
-      res.end(body);
-    });
-    await assert.rejects(
-      new BridgeClient(url, BRIDGE_API_TOKEN).createCall(REQUEST),
-      BadGatewayError,
-    );
-    assert.equal(requests, 1);
-  }
-});
-
-test("deadlines cover both response headers and the response body", async (t) => {
-  for (const sendHeaders of [false, true]) {
-    let requests = 0;
-    const url = await listen(t, (req, res) => {
-      requests++;
-      req.resume();
-      if (sendHeaders) {
-        res.writeHead(202, { "Content-Type": "application/json" });
-        res.flushHeaders();
-      }
-    });
-    await assert.rejects(
-      new BridgeClient(url, BRIDGE_API_TOKEN, 100).createCall(REQUEST),
-      sendHeaders ? BadGatewayError : ServiceUnavailableError,
-    );
-    assert.equal(requests, 1);
-  }
+  assert.equal(requests, 1);
 });
 
 test("redirects cannot forward bridge credentials or start a second request", async (t) => {
@@ -145,15 +116,15 @@ test("redirects cannot forward bridge credentials or start a second request", as
   assert.equal(forwarded, 0);
 });
 
-test("connection failures become a service-unavailable error", async (t) => {
+test("a dropped connection leaves the call unconfirmed", async (t) => {
   const url = await listen(t, (req) => req.socket.destroy());
   await assert.rejects(
     new BridgeClient(url, BRIDGE_API_TOKEN).createCall(REQUEST),
-    ServiceUnavailableError,
+    { name: "ServiceUnavailableError", code: "call_unconfirmed" },
   );
 });
 
-test("a transport failure keeps the reason it failed", async () => {
+test("a refused connection rules out a started call and keeps its reason", async () => {
   // Use port 65534, which has no listener, so the connection is refused
   await assert.rejects(
     new BridgeClient(
@@ -163,6 +134,7 @@ test("a transport failure keeps the reason it failed", async () => {
     ).createCall(REQUEST),
     (error: unknown) => {
       assert.ok(error instanceof ServiceUnavailableError);
+      assert.equal(error.code, "bridge_unavailable");
       assert.ok(error.cause instanceof Error);
       return true;
     },

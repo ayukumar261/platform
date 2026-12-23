@@ -7,9 +7,6 @@ import (
 
 	// UUID
 	"github.com/google/uuid"
-
-	// LiveKit
-	"github.com/livekit/protocol/utils/guid"
 )
 
 // Constants
@@ -74,22 +71,27 @@ type Info struct {
 
 type Direction string
 
-// RoomName names a new room for an outbound call the way LiveKit's inbound
+// RoomName names the room for an outbound call the way LiveKit's inbound
 // dispatch rule names a room for an inbound call: RoomPrefix, the number of the
-// phone on the other end, and a random suffix, joined by "_".
+// phone on the other end, and a unique suffix, joined by "_". The suffix is the
+// call ID, so that CallID can read it back.
 //
 // Parameters:
 //   - phoneNumber: the number of the phone on the other end of the call
+//   - callID: the UUID that the Express API gave the call
 //
 // Returns:
-//   - the room's name, which is new on every call
-func RoomName(phoneNumber string) string {
-	return RoomPrefix + "_" + phoneNumber + "_" + guid.New("")
+//   - the room's name
+func RoomName(phoneNumber, callID string) string {
+	return RoomPrefix + "_" + phoneNumber + "_" + callID
 }
 
-// CallID makes the platform call ID from a room's name. It is a UUID made from
-// the whole name, so every part of the bridge gets the same ID for a room, and
-// the phone number in the name stays out of the ID.
+// CallID finds the platform call ID from a room's name, so every part of the
+// bridge gets the same ID for a room.
+//
+// An outbound room's name ends with the ID that the Express API gave the call.
+// An inbound room's name ends with LiveKit's own suffix instead, so its ID is a
+// UUID made from the whole name, which keeps the phone number out of the ID.
 //
 // Parameters:
 //   - roomName: the LiveKit room's name
@@ -100,6 +102,12 @@ func CallID(roomName string) string {
 	rest, ok := strings.CutPrefix(roomName, RoomPrefix+"_")
 	if !ok || rest == "" {
 		return ""
+	}
+
+	// Use an outbound call's own ID
+	suffix := rest[strings.LastIndex(rest, "_")+1:]
+	if uuid.Validate(suffix) == nil {
+		return suffix
 	}
 	return uuid.NewSHA1(roomNamespace, []byte(roomName)).String()
 }

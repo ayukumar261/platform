@@ -1,3 +1,6 @@
+// Node.js
+import { randomUUID } from "node:crypto";
+
 // Express
 import type { RequestHandler } from "express";
 
@@ -8,6 +11,7 @@ import type { Database } from "../../clients/database.ts";
 // Errors
 import {
   ForbiddenError,
+  HttpError,
   NotFoundError,
   UnsupportedMediaTypeError,
 } from "../../lib/errors/index.ts";
@@ -29,13 +33,16 @@ const ALLOWED_PHONE_NUMBER = "+19452412002";
  * 1. Check the body format, destination number, and agent ID.
  * 2. Require the owner's test number as the destination.
  * 3. Find the agent that talks on the call.
- * 4. Ask the bridge to accept the call and return HTTP 202 with the call ID.
+ * 4. Save the call under a new ID, before anything can refer to it.
+ * 5. Ask the bridge to accept the call and return HTTP 202 with the call ID.
  *
  * This development endpoint has no caller authentication. Anyone who can
  * reach it can request a call, but only to the number allowed above.
  *
  * Acceptance means the bridge scheduled the work in memory. It does not mean
  * the phone answered, and pending work does not survive a bridge restart.
+ * A saved call without a start time is queued. It is marked as failed if the
+ * bridge certainly did not start it, and stays queued if that is unknown.
  * The "Call accepted" log and the bridge's later call logs share one call_id.
  *
  * @param bridge - The client that sends requests to the Go bridge.
@@ -81,18 +88,42 @@ export function createCall(bridge: Bridge, database: Database): RequestHandler {
       });
     }
 
+    // Save the call
+    const callId = randomUUID();
+    await database
+      .insertInto("calls")
+      .values({ id: callId, direction: "outbound", to: request.to })
+      .execute();
+
     // Wait for acceptance without waiting for the conversation
-    const call = await bridge.createCall({
-      to: request.to,
-      provider: agent.provider,
-      providerAgentId: agent.providerAgentId,
-    });
+    try {
+      await bridge.createCall({
+        callId,
+        to: request.to,
+        provider: agent.provider,
+        providerAgentId: agent.providerAgentId,
+      });
+    } catch (error) {
+      // Mark the call as failed
+      if (error instanceof HttpError && error.code !== "call_unconfirmed") {
+        await database
+          .updateTable("calls")
+          .set({
+            endedAt: new Date(),
+            failureCode: error.code,
+            failureMessage: error.message,
+          })
+          .where("id", "=", callId)
+          .execute();
+      }
+      throw error;
+    }
     log.info("Call accepted", {
-      call_id: call.callId,
+      call_id: callId,
       agent_id: request.agentId,
       provider: agent.provider,
       provider_agent_id: agent.providerAgentId,
     });
-    res.status(202).json(call);
+    res.status(202).json({ callId });
   };
 }

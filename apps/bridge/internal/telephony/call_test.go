@@ -10,15 +10,18 @@ import (
 )
 
 // Constants
-const roomName = "call_+15551234567_aB3xYz9QkLmN"
+const (
+	roomName   = "call_+15551234567_aB3xYz9QkLmN"
+	testCallID = "7f89fb58-646e-44f1-b91c-a430c06bc912"
+)
 
-func TestRoomNameMatchesInboundRooms(t *testing.T) {
-	first, second := RoomName("+15551234567"), RoomName("+15551234567")
-	if !strings.HasPrefix(first, "call_+15551234567_") || len(first) != len(roomName) {
-		t.Errorf("expected a name shaped like %q, got %q", roomName, first)
+func TestRoomNameCarriesCallID(t *testing.T) {
+	name := RoomName("+15551234567", testCallID)
+	if name != "call_+15551234567_"+testCallID {
+		t.Errorf("expected a name shaped like %q, got %q", roomName, name)
 	}
-	if first == second {
-		t.Errorf("expected a new name for every call, got %q twice", first)
+	if got := CallID(name); got != testCallID {
+		t.Errorf("expected call ID %q, got %q", testCallID, got)
 	}
 }
 

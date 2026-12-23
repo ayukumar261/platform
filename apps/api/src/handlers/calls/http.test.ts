@@ -23,6 +23,9 @@ import type { DB } from "../../clients/database.types.ts";
 // App
 import { createApp, loadConfiguration } from "../../index.ts";
 
+// Errors
+import { ServiceUnavailableError } from "../../lib/errors/index.ts";
+
 // Constants
 const TEST_ENVIRONMENT = {
   API_PORT: "3000",
@@ -30,7 +33,7 @@ const TEST_ENVIRONMENT = {
   BRIDGE_URL: "http://127.0.0.1:8080",
   DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
 };
-const TEST_CALL_ID = "20bcefc3-f22d-5e65-a10c-ab17eb921376";
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ALLOWED_PHONE_NUMBER = "+19452412002";
 const AGENT_ID = "019a8f3e-7c1d-7b2a-9e4f-3c5d6e7f8a9b";
 const STORED_AGENT = { provider: "cartesia", provider_agent_id: "agent_123" };
@@ -122,6 +125,8 @@ test("POST /call accepts the allowed number without a caller token and authentic
     authorization?: string;
     body: unknown;
   }[] = [];
+  const { database, queries } = fakeDatabase([STORED_AGENT]);
+  let savedBeforeDialing = false;
 
   // Record bridge requests without contacting a phone carrier
   const bridgeURL = await listen(t, async (req, res) => {
@@ -133,14 +138,12 @@ test("POST /call accepts the allowed number without a caller token and authentic
       authorization: req.headers.authorization,
       body: JSON.parse(Buffer.concat(chunks).toString()),
     });
-    res.writeHead(202, { "Content-Type": "application/json" });
-    res.end(
-      JSON.stringify({ callId: TEST_CALL_ID, internal: "private-detail" }),
-    );
+    savedBeforeDialing = queries.some(({ sql }) => sql.startsWith("insert"));
+    res.writeHead(202);
+    res.end();
   });
 
   // Connect the real API and bridge client to the local substitute
-  const { database, queries } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
     createApp(
@@ -154,13 +157,17 @@ test("POST /call accepts the allowed number without a caller token and authentic
   );
 
   assert.equal(response.status, 202);
-  assert.deepEqual(await response.json(), { callId: TEST_CALL_ID });
+  const { callId, ...rest } = (await response.json()) as { callId: string };
+  assert.match(callId, UUID);
+  assert.deepEqual(rest, {});
+  assert.ok(savedBeforeDialing);
   assert.deepEqual(requests, [
     {
       method: "POST",
       path: "/call",
       authorization: `Bearer ${TEST_ENVIRONMENT.BRIDGE_API_TOKEN}`,
       body: {
+        callId,
         to: ALLOWED_PHONE_NUMBER,
         provider: "cartesia",
         providerAgentId: "agent_123",
@@ -174,12 +181,70 @@ test("POST /call accepts the allowed number without a caller token and authentic
         sql: 'select "provider", "provider_agent_id" from "agents" where "id" = $1',
         parameters: [AGENT_ID],
       },
+      {
+        sql: 'insert into "calls" ("id", "direction", "to") values ($1, $2, $3)',
+        parameters: [callId, "outbound", ALLOWED_PHONE_NUMBER],
+      },
     ],
   );
 });
 
+test("POST /call marks the call as failed only when it certainly did not start", async (t) => {
+  for (const { code, failed } of [
+    { code: "bridge_unavailable", failed: true },
+    { code: "call_unconfirmed", failed: false },
+  ]) {
+    const { database, queries } = fakeDatabase([STORED_AGENT]);
+    const url = await listen(
+      t,
+      createApp(loadConfiguration(TEST_ENVIRONMENT), database, {
+        async createCall() {
+          throw new ServiceUnavailableError({ code, message: "Test failure." });
+        },
+      }),
+    );
+    const response = await postCall(
+      url,
+      JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
+    );
+    assert.equal(response.status, 503, code);
+
+    // Check that the failure lands on the call that was saved
+    const saved = queries.find(({ sql }) => sql.startsWith("insert"));
+    const update = queries.find(({ sql }) => sql.startsWith("update"));
+    assert.equal(update !== undefined, failed, code);
+    if (update) {
+      const [endedAt, ...parameters] = update.parameters;
+      assert.ok(endedAt instanceof Date);
+      assert.deepEqual(parameters, [
+        code,
+        "Test failure.",
+        saved?.parameters[0],
+      ]);
+    }
+  }
+});
+
+test("POST /call does not contact the bridge when the call cannot be saved", async (t) => {
+  const createCall = t.mock.fn(async () => {});
+  const { database } = fakeDatabase([STORED_AGENT]);
+  t.mock.method(database, "insertInto", () => {
+    throw new Error("The database is unavailable");
+  });
+  const url = await listen(
+    t,
+    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
+  );
+  const response = await postCall(
+    url,
+    JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
+  );
+  assert.equal(response.status, 500);
+  assert.equal(createCall.mock.callCount(), 0);
+});
+
 test("POST /call rejects an unknown agentId with HTTP 404 before contacting the bridge", async (t) => {
-  const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
+  const createCall = t.mock.fn(async () => {});
   const { database } = fakeDatabase([]);
   const url = await listen(
     t,
@@ -201,7 +266,7 @@ test("POST /call rejects an unknown agentId with HTTP 404 before contacting the 
 });
 
 test("POST /call rejects other destination numbers with HTTP 403 before contacting the bridge", async (t) => {
-  const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
+  const createCall = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
@@ -231,7 +296,7 @@ test("POST /call rejects other destination numbers with HTTP 403 before contacti
 });
 
 test("POST /call rejects invalid input with HTTP 400 before contacting the bridge", async (t) => {
-  const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
+  const createCall = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
@@ -256,7 +321,7 @@ test("POST /call rejects invalid input with HTTP 400 before contacting the bridg
 });
 
 test("POST /call rejects oversized and unsupported bodies before contacting the bridge", async (t) => {
-  const createCall = t.mock.fn(async () => ({ callId: TEST_CALL_ID }));
+  const createCall = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
