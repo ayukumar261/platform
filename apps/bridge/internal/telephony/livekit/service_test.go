@@ -207,15 +207,13 @@ func (m *fakeMedia) closed() bool {
 // phoneParticipant returns the participant that LiveKit SIP creates for a caller.
 //
 // Returns:
-//   - a SIP participant with the test call ID and phone numbers
+//   - a SIP participant with the test call ID
 func phoneParticipant() *livekit.ParticipantInfo {
 	return &livekit.ParticipantInfo{
 		Identity: testPhone,
 		Kind:     livekit.ParticipantInfo_SIP,
 		Attributes: map[string]string{
-			livekit.AttrSIPCallID:      testCallID,
-			livekit.AttrSIPPhoneNumber: "+15550000001",
-			livekit.AttrSIPTrunkNumber: "+15550000002",
+			livekit.AttrSIPCallID: testCallID,
 		},
 	}
 }
@@ -357,11 +355,16 @@ func TestDialOutboundHangsUpWhenTheAttemptHasExpired(t *testing.T) {
 	}
 }
 
-func TestAttachInboundReadsCallNumbers(t *testing.T) {
+func TestAttachInboundDescribesCall(t *testing.T) {
 	fake := &fakeLiveKit{participant: phoneParticipant()}
 	service := testService(t, fake, &fakeMedia{})
 
-	call, err := service.AttachInbound(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	call, err := service.AttachInbound(t.Context(), telephony.InboundRequest{
+		From:                "+15550000001",
+		To:                  "+15550000002",
+		RoomName:            testRoomName,
+		ParticipantIdentity: testPhone,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
