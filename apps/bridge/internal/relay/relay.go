@@ -119,7 +119,7 @@ func converse(ctx context.Context, call telephony.Call, session agents.Session, 
 	recorder.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT)
 
 	// Send the caller's audio to the agent in the background
-	forwarding.Go(func() { forwardAudio(ctx, call, session) })
+	forwarding.Go(func() { handleAudio(ctx, call, session) })
 
 	// Act on the agent's events until the call or the session ends
 	for {
@@ -154,7 +154,7 @@ func converse(ctx context.Context, call telephony.Call, session agents.Session, 
 				return callsv1.EndedBy_ENDED_BY_AGENT, nil
 			}
 
-			if err := handle(ctx, call, event, recorder); err != nil {
+			if err := handleEvent(ctx, call, event, recorder); err != nil {
 				recorder.PublishParticipantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT)
 				return callsv1.EndedBy_ENDED_BY_PLATFORM, err
 			}
@@ -162,7 +162,7 @@ func converse(ctx context.Context, call telephony.Call, session agents.Session, 
 	}
 }
 
-// handle carries out one agent event on the call, and publishes it once the
+// handleEvent carries out one agent event on the call, and publishes it once the
 // call has carried it out.
 //
 // Parameters:
@@ -173,7 +173,7 @@ func converse(ctx context.Context, call telephony.Call, session agents.Session, 
 //
 // Returns:
 //   - an error if the call failed to carry out the event
-func handle(ctx context.Context, call telephony.Call, event agents.Event, recorder Recorder) error {
+func handleEvent(ctx context.Context, call telephony.Call, event agents.Event, recorder Recorder) error {
 	switch event.Type {
 	case agents.AudioOutput:
 		return call.WriteAudio(ctx, event.Audio)
@@ -213,7 +213,7 @@ func drainAudio(ctx context.Context, call telephony.Call) error {
 	return call.DrainAudio(drain)
 }
 
-// forwardAudio sends the caller's audio to the agent until either side stops.
+// handleAudio sends the caller's audio to the agent until either side stops.
 // It does not report errors, because Connect learns why from the call, the
 // session's events, or ctx.
 //
@@ -221,7 +221,7 @@ func drainAudio(ctx context.Context, call telephony.Call) error {
 //   - ctx: stops forwarding when it is cancelled
 //   - call: the call to read the caller's audio from
 //   - session: the session to send the audio to
-func forwardAudio(ctx context.Context, call telephony.Audio, session agents.Session) {
+func handleAudio(ctx context.Context, call telephony.Audio, session agents.Session) {
 	for {
 		audio, err := call.ReadAudio(ctx)
 		if err != nil {
