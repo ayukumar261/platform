@@ -23,6 +23,12 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@nats-io/jetstream':
+        specifier: 3.5.0
+        version: 3.5.0
+      '@nats-io/transport-node':
+        specifier: 3.5.0
+        version: 3.5.0
       '@repo/proto':
         specifier: workspace:*
         version: link:../../packages/proto

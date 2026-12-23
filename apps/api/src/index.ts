@@ -4,6 +4,9 @@ import process from "node:process";
 // Express
 import express from "express";
 
+// NATS
+import { connect } from "@nats-io/transport-node";
+
 // Clients
 import { BridgeClient } from "./clients/bridge.ts";
 import type { Bridge } from "./clients/bridge.types.ts";
@@ -25,9 +28,10 @@ export interface Configuration {
   bridgeURL: string;
   bridgeApiToken: string;
   databaseURL: string;
+  natsURL: string;
 }
 
-function main(): void {
+async function main(): Promise<void> {
   // Read the settings before accepting requests
   let configuration: Configuration;
   try {
@@ -37,6 +41,14 @@ function main(): void {
   }
   const database = createDatabase(configuration.databaseURL);
 
+  // Connect to NATS and retry forever
+  const connection = await connect({
+    servers: configuration.natsURL,
+    name: "api",
+    waitOnFirstConnect: true,
+    maxReconnectAttempts: -1,
+  });
+
   const app = createApp(configuration, database);
 
   // Start the HTTP server, which reports a port in use to this callback
@@ -45,11 +57,13 @@ function main(): void {
     log.info("Listening for HTTP requests", { port: configuration.port });
   });
 
-  // Let active requests finish, then close the database connections
+  // Let active requests finish, then close the connections
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {
       server.close(() => {
-        void database.destroy().then(() => log.info("API stopped"));
+        void Promise.all([connection.drain(), database.destroy()]).then(() =>
+          log.info("API stopped"),
+        );
       });
       setTimeout(() => server.closeAllConnections(), 5000).unref();
     });
@@ -135,13 +149,24 @@ export function loadConfiguration(
     invalid.add("DATABASE_URL");
   }
 
+  // Require the NATS host and port
+  const natsURL = required("NATS_URL");
+  try {
+    const url = new URL(natsURL);
+    if (url.protocol !== "nats:" || !url.hostname || !url.port) {
+      invalid.add("NATS_URL");
+    }
+  } catch {
+    invalid.add("NATS_URL");
+  }
+
   // Report every invalid setting at once
   if (invalid.size > 0) {
     throw new Error(
       `Invalid environment variables: ${[...invalid].join(", ")}`,
     );
   }
-  return { port, bridgeURL, bridgeApiToken, databaseURL };
+  return { port, bridgeURL, bridgeApiToken, databaseURL, natsURL };
 }
 
 /**
@@ -208,4 +233,6 @@ export function createApp(
 }
 
 // Start the server only when this file is run directly
-if (import.meta.main) main();
+if (import.meta.main) {
+  main().catch((error: unknown) => fatal("API failed", error));
+}

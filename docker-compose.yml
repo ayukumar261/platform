@@ -143,11 +143,14 @@ services:
       BRIDGE_API_TOKEN: ${BRIDGE_API_TOKEN:?}
       BRIDGE_URL: http://bridge:8080
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres?sslmode=disable
+      NATS_URL: nats://nats:4222
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
       bridge:
         condition: service_started
+      nats:
+        condition: service_healthy
       atlas:
         condition: service_completed_successfully
       postgres:

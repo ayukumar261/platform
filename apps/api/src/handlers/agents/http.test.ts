@@ -29,6 +29,7 @@ const TEST_ENVIRONMENT = {
   BRIDGE_API_TOKEN: "test-bridge-token",
   BRIDGE_URL: "http://127.0.0.1:8080",
   DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
+  NATS_URL: "nats://127.0.0.1:4222",
 };
 const AGENT = {
   name: "Support",

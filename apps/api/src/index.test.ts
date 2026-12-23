@@ -32,6 +32,7 @@ const TEST_ENVIRONMENT = {
   BRIDGE_API_TOKEN: "test-bridge-token",
   BRIDGE_URL: "http://127.0.0.1:8080",
   DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
+  NATS_URL: "nats://127.0.0.1:4222",
 };
 const ALLOWED_PHONE_NUMBER = "+19452412002";
 const AGENT_ID = "019a8f3e-7c1d-7b2a-9e4f-3c5d6e7f8a9b";
@@ -259,6 +260,7 @@ test("configuration uses the explicitly configured port", () => {
     bridgeApiToken: "test-bridge-token",
     bridgeURL: "http://127.0.0.1:8080",
     databaseURL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
+    natsURL: "nats://127.0.0.1:4222",
   });
   assert.equal(
     loadConfiguration({ ...TEST_ENVIRONMENT, API_PORT: "4500" }).port,
@@ -269,7 +271,7 @@ test("configuration uses the explicitly configured port", () => {
 test("configuration reports all missing settings without their values", () => {
   assert.throws(
     () => loadConfiguration({}),
-    /BRIDGE_API_TOKEN, BRIDGE_URL, API_PORT, DATABASE_URL/,
+    /BRIDGE_API_TOKEN, BRIDGE_URL, API_PORT, DATABASE_URL, NATS_URL/,
   );
   for (const name of Object.keys(TEST_ENVIRONMENT)) {
     for (const value of ["", " ", undefined]) {
@@ -315,6 +317,12 @@ test("configuration rejects malformed ports, URLs, and tokens", () => {
       }),
     /BRIDGE_API_TOKEN/,
   );
+  for (const NATS_URL of ["invalid", "http://nats:4222", "nats://nats"]) {
+    assert.throws(
+      () => loadConfiguration({ ...TEST_ENVIRONMENT, NATS_URL }),
+      /NATS_URL/,
+    );
+  }
   for (const DATABASE_URL of [
     "invalid",
     "postgres://",
