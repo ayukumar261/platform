@@ -33,7 +33,7 @@ import { ServiceUnavailableError } from "../../lib/errors/index.ts";
 
 // Constants
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const ALLOWED_PHONE_NUMBER = "+19452412002";
+const ALLOWED_PHONE_NUMBER = "+16695776260";
 const PHONE_NUMBER = "+16692011081";
 const AGENT_ID = "019a8f3e-7c1d-7b2a-9e4f-3c5d6e7f8a9b";
 const STORED_AGENT = { provider: "cartesia", provider_agent_id: "agent_123" };
@@ -238,9 +238,9 @@ test("POST /call rejects other destination numbers with HTTP 403 before queueing
   // Check numbers that are close to the allowed number
   for (const to of [
     "+15551234567",
-    "+919452412002",
+    "+916695776260",
     "+19452412003",
-    "+194524120020",
+    "+166957762600",
   ]) {
     const response = await postCall(
       url,
@@ -266,7 +266,7 @@ test("POST /call rejects invalid input with HTTP 400 before queueing it", async 
   for (const scenario of [
     { body: "", code: "invalid_phone_number" },
     { body: "{", code: "invalid_json" },
-    { body: '{"to":"9452412002"}', code: "invalid_phone_number" },
+    { body: '{"to":"6695776260"}', code: "invalid_phone_number" },
   ]) {
     const response = await postCall(url, scenario.body);
     assert.equal(response.status, 400, scenario.body);

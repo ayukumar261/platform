@@ -28,7 +28,7 @@ import { log } from "../../lib/logs/index.ts";
 
 // Constants
 // TODO: Delete when Corbyn AI is live
-const ALLOWED_PHONE_NUMBER = "+19452412002";
+const ALLOWED_PHONE_NUMBER = "+16695776260";
 // TODO: Delete when Corbyn AI is live
 const PHONE_NUMBER = "+16692011081";
 const CARRIER = Carrier.TWILIO;
