@@ -140,8 +140,6 @@ services:
     restart: unless-stopped
     environment:
       API_PORT: "3000"
-      BRIDGE_API_TOKEN: ${BRIDGE_API_TOKEN:?}
-      BRIDGE_URL: http://bridge:8080
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres?sslmode=disable
       NATS_URL: nats://nats:4222
     ports:
@@ -168,7 +166,6 @@ services:
       KAMAILIO_HOST: kamailio
       KAMAILIO_PORT: "5070"
       BRIDGE_PORT: "8080"
-      BRIDGE_API_TOKEN: ${BRIDGE_API_TOKEN:?}
     depends_on:
       nats:
         condition: service_healthy

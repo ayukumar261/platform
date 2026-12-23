@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ const (
 	retryDelay   = 5 * time.Second
 )
 
+// Phone Pattern
+var phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{1,14}$`)
+
 // Carrier Names
 var carrierNames = map[callsv1.Carrier]string{
 	callsv1.Carrier_CARRIER_TELNYX: "telnyx",
@@ -43,6 +47,15 @@ var carrierNames = map[callsv1.Carrier]string{
 // Provider Names
 var providerNames = map[callsv1.Provider]string{
 	callsv1.Provider_PROVIDER_CARTESIA: "cartesia",
+}
+
+type Request struct {
+	RoomName        string
+	From            string
+	To              string
+	Carrier         string
+	Provider        string
+	ProviderAgentID string
 }
 
 type Consumer struct {

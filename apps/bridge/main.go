@@ -43,7 +43,6 @@ type Configuration struct {
 	KamailioPort     string
 	CartesiaAPIKey   string
 	BridgePort       string
-	BridgeAPIToken   string
 }
 
 func main() {
@@ -135,11 +134,10 @@ func main() {
 	}
 	calls.Go(func() { consumer.Run(running) })
 
-	// Route every method to each endpoint, which rejects the wrong ones itself
+	// Route every method to the webhook, which rejects the wrong ones itself
 	keys := auth.NewSimpleKeyProvider(configuration.LiveKitAPIKey, configuration.LiveKitAPISecret)
 	routes := http.NewServeMux()
 	routes.Handle("/livekit/webhook", inbound.Webhook(keys, answer, publisher.Publish))
-	routes.Handle("/call", outbound.NewHandler(running, configuration.BridgeAPIToken, provider.Name(), dial))
 	routes.Handle("/", httperror.Handler(func(http.ResponseWriter, *http.Request) error {
 		return httperror.NotFound("not_found", "The requested endpoint does not exist.")
 	}))
@@ -221,10 +219,6 @@ func loadConfiguration(environmentFile string) (Configuration, error) {
 		KamailioPort:     required("KAMAILIO_PORT"),
 		CartesiaAPIKey:   required("CARTESIA_API_KEY"),
 		BridgePort:       required("BRIDGE_PORT"),
-		BridgeAPIToken:   required("BRIDGE_API_TOKEN"),
-	}
-	if strings.ContainsAny(configuration.BridgeAPIToken, " \t\r\n") {
-		invalid = append(invalid, "BRIDGE_API_TOKEN")
 	}
 
 	// Report all missing variables at once

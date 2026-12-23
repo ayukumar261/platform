@@ -30,8 +30,6 @@ import { ForbiddenError } from "./lib/errors/index.ts";
 // Constants
 const TEST_ENVIRONMENT = {
   API_PORT: "3000",
-  BRIDGE_API_TOKEN: "test-bridge-token",
-  BRIDGE_URL: "http://127.0.0.1:8080",
   DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
   NATS_URL: "nats://127.0.0.1:4222",
 };
@@ -247,8 +245,6 @@ test("unexpected errors receive a generic 500 without leaking their details", as
 test("configuration uses the explicitly configured port", () => {
   assert.deepEqual(loadConfiguration(TEST_ENVIRONMENT), {
     port: 3000,
-    bridgeApiToken: "test-bridge-token",
-    bridgeURL: "http://127.0.0.1:8080",
     databaseURL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
     natsURL: "nats://127.0.0.1:4222",
   });
@@ -261,7 +257,7 @@ test("configuration uses the explicitly configured port", () => {
 test("configuration reports all missing settings without their values", () => {
   assert.throws(
     () => loadConfiguration({}),
-    /BRIDGE_API_TOKEN, BRIDGE_URL, API_PORT, DATABASE_URL, NATS_URL/,
+    /API_PORT, DATABASE_URL, NATS_URL/,
   );
   for (const name of Object.keys(TEST_ENVIRONMENT)) {
     for (const value of ["", " ", undefined]) {
@@ -273,40 +269,13 @@ test("configuration reports all missing settings without their values", () => {
   }
 });
 
-test("configuration rejects malformed ports, URLs, and tokens", () => {
+test("configuration rejects malformed ports and URLs", () => {
   for (const API_PORT of ["", "0", "65536", "NaN", "3.5", "3000abc"]) {
     assert.throws(
       () => loadConfiguration({ ...TEST_ENVIRONMENT, API_PORT }),
       /API_PORT/,
     );
   }
-  for (const BRIDGE_URL of [
-    "invalid",
-    "ws://bridge:8080",
-    "http://bridge:8080/path",
-    "http://user:private-secret@bridge:8080",
-    "http://bridge:8080?token=private-secret",
-  ]) {
-    assert.throws(
-      () => loadConfiguration({ ...TEST_ENVIRONMENT, BRIDGE_URL }),
-      (error: unknown) => {
-        assert.ok(error instanceof Error);
-        assert.equal(
-          error.message,
-          "Invalid environment variables: BRIDGE_URL",
-        );
-        return true;
-      },
-    );
-  }
-  assert.throws(
-    () =>
-      loadConfiguration({
-        ...TEST_ENVIRONMENT,
-        BRIDGE_API_TOKEN: "private secret",
-      }),
-    /BRIDGE_API_TOKEN/,
-  );
   for (const NATS_URL of ["invalid", "http://nats:4222", "nats://nats"]) {
     assert.throws(
       () => loadConfiguration({ ...TEST_ENVIRONMENT, NATS_URL }),

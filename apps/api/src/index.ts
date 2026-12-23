@@ -28,8 +28,6 @@ import { log } from "./lib/logs/index.ts";
 
 export interface Configuration {
   port: number;
-  bridgeURL: string;
-  bridgeApiToken: string;
   databaseURL: string;
   natsURL: string;
 }
@@ -107,27 +105,6 @@ export function loadConfiguration(
     return value;
   };
 
-  // Read the private bridge credential without including it in errors
-  const bridgeApiToken = required("BRIDGE_API_TOKEN");
-  if (/\s/.test(bridgeApiToken)) invalid.add("BRIDGE_API_TOKEN");
-
-  // Require an HTTP origin without embedded credentials or a path
-  const bridgeURL = required("BRIDGE_URL");
-  try {
-    const url = new URL(bridgeURL);
-    if (
-      !["http:", "https:"].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash ||
-      url.pathname !== "/"
-    )
-      invalid.add("BRIDGE_URL");
-  } catch {
-    invalid.add("BRIDGE_URL");
-  }
-
   // Require a valid listening port
   const portText = required("API_PORT");
   const port = Number(portText);
@@ -169,7 +146,7 @@ export function loadConfiguration(
       `Invalid environment variables: ${[...invalid].join(", ")}`,
     );
   }
-  return { port, bridgeURL, bridgeApiToken, databaseURL, natsURL };
+  return { port, databaseURL, natsURL };
 }
 
 /**

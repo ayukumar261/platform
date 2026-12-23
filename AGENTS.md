@@ -74,8 +74,8 @@ import (
 import type { RequestHandler } from "express";
 
 // Clients
-import type { Bridge } from "../../clients/bridge.types.ts";
 import type { Database } from "../../clients/database.ts";
+import type { PublishCallRequest } from "../../clients/nats.ts";
 
 // Handlers
 import { parseCreateCallRequest } from "./schema.ts";

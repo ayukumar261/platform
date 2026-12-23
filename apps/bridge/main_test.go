@@ -28,7 +28,6 @@ var testEnvironment = []struct{ name, value string }{
 	{"KAMAILIO_PORT", "5070"},
 	{"CARTESIA_API_KEY", "test-cartesia-key"},
 	{"BRIDGE_PORT", "0"},
-	{"BRIDGE_API_TOKEN", "test-bridge-token"},
 }
 
 // Test Configuration
@@ -41,7 +40,6 @@ var testConfiguration = Configuration{
 	KamailioPort:     "5070",
 	CartesiaAPIKey:   "test-cartesia-key",
 	BridgePort:       "0",
-	BridgeAPIToken:   "test-bridge-token",
 }
 
 // setTestEnvironment sets every required variable from testEnvironment.
@@ -320,26 +318,14 @@ func TestMainServesWebhooksUntilStopped(t *testing.T) {
 		t.Errorf("expected status 401 for an unsigned webhook, got %d", response.StatusCode)
 	}
 
-	// Check that private outbound requests also require authentication
-	response, err = http.Post(fmt.Sprintf("http://127.0.0.1:%d/call", port), "application/json", strings.NewReader(`{"to":"+15551234567"}`))
+	// Check that the webhook rejects the wrong method
+	response, err = http.Get(fmt.Sprintf("http://127.0.0.1:%d/livekit/webhook", port))
 	if err != nil {
 		t.Fatal(err)
 	}
 	response.Body.Close()
-	if response.StatusCode != http.StatusUnauthorized {
-		t.Errorf("expected status 401 for an unsigned call request, got %d", response.StatusCode)
-	}
-
-	// Check that the wrong method gets HTTP 405 on both endpoints
-	for _, path := range []string{"/livekit/webhook", "/call"} {
-		response, err = http.Get(fmt.Sprintf("http://127.0.0.1:%d%s", port, path))
-		if err != nil {
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		if response.StatusCode != http.StatusMethodNotAllowed || response.Header.Get("Allow") != http.MethodPost {
-			t.Errorf("expected 405 with Allow: POST for GET %s, got %d", path, response.StatusCode)
-		}
+	if response.StatusCode != http.StatusMethodNotAllowed || response.Header.Get("Allow") != http.MethodPost {
+		t.Errorf("expected 405 with Allow: POST, got %d", response.StatusCode)
 	}
 
 	// Check that unknown paths get the JSON error envelope

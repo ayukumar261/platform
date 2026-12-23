@@ -4,6 +4,7 @@ import (
 	// Standard Library
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,9 @@ import (
 	// Protobuf
 	"google.golang.org/protobuf/proto"
 )
+
+// Constants
+const callID = "7f89fb58-646e-44f1-b91c-a430c06bc912"
 
 type fakeMessage struct {
 	jetstream.Msg
@@ -90,6 +94,22 @@ func handleRequest(ctx context.Context, t *testing.T, request *callsv1.CallReque
 	}}
 	consumer.handle(ctx, fakeMessage{data: data, ackError: ackError, steps: &steps})
 	return steps, dialed
+}
+
+// captureLogs collects the default logger's output for one test.
+//
+// Parameters:
+//   - t: restores the earlier logger when the test ends
+//
+// Returns:
+//   - the buffer that receives the log lines
+func captureLogs(t *testing.T) *strings.Builder {
+	t.Helper()
+	var logs strings.Builder
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return &logs
 }
 
 func TestHandleAcknowledgesBeforeDialing(t *testing.T) {
