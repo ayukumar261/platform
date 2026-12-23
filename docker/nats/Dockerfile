@@ -28,6 +28,32 @@ COPY <<'JSON' /etc/nats/worker.json
 }
 JSON
 
+# Drop call requests that wait longer than 5 minutes
+COPY <<'JSON' /etc/nats/call-requests.json
+{
+  "name": "CALL_REQUESTS",
+  "subjects": ["call_requests.v1"],
+  "storage": "file",
+  "num_replicas": 1,
+  "retention": "workqueue",
+  "max_age": 300000000000,
+  "max_bytes": 16777216,
+  "discard": "new",
+  "duplicate_window": 120000000000
+}
+JSON
+
+# Redeliver call requests until the bridge accepts them
+COPY <<'JSON' /etc/nats/bridge.json
+{
+  "durable_name": "bridge",
+  "ack_policy": "explicit",
+  "deliver_policy": "all",
+  "ack_wait": 30000000000,
+  "max_deliver": -1
+}
+JSON
+
 COPY --chmod=755 start.sh /usr/local/bin/start-nats
 ENTRYPOINT ["/usr/local/bin/start-nats"]
 

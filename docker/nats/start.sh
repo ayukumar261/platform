@@ -1,7 +1,6 @@
 #!/bin/sh
 set -eu
 
-rm -f /tmp/call-events-ready
 nats-server "$@" &
 server_pid=$!
 
@@ -19,20 +18,31 @@ until wget -q -O /dev/null 'http://127.0.0.1:8222/healthz?js-enabled-only=true';
   sleep 1
 done
 
-# Update the stream if it exists, or create it
-if nats stream info CALL_EVENTS >/dev/null 2>&1; then
-  nats stream edit CALL_EVENTS --config /etc/nats/call-events.json --force
-else
-  nats stream add CALL_EVENTS --config /etc/nats/call-events.json
-fi
+# Update a stream if it exists, or create it
+ensure_stream() {
+  if nats stream info "$1" >/dev/null 2>&1; then
+    nats stream edit "$1" --config "$2" --force
+  else
+    nats stream add "$1" --config "$2"
+  fi
+}
 
-# Update the consumer if it exists, or create it
-if nats consumer info CALL_EVENTS worker >/dev/null 2>&1; then
-  nats consumer edit CALL_EVENTS worker --config /etc/nats/worker.json --force
-else
-  nats consumer add CALL_EVENTS worker --config /etc/nats/worker.json
-fi
+# Update a consumer if it exists, or create it
+ensure_consumer() {
+  if nats consumer info "$1" "$2" >/dev/null 2>&1; then
+    nats consumer edit "$1" "$2" --config "$3" --force
+  else
+    nats consumer add "$1" "$2" --config "$3"
+  fi
+}
 
-# Signal readiness to Docker Compose
-touch /tmp/call-events-ready
+# Store call events for the worker
+ensure_stream CALL_EVENTS /etc/nats/call-events.json
+ensure_consumer CALL_EVENTS worker /etc/nats/worker.json
+
+# Queue call requests for the bridge
+ensure_stream CALL_REQUESTS /etc/nats/call-requests.json
+ensure_consumer CALL_REQUESTS bridge /etc/nats/bridge.json
+
+# Keep running until NATS stops
 wait "$server_pid"

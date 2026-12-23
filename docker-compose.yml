@@ -50,7 +50,7 @@ services:
     volumes:
       - nats-data:/data
     healthcheck:
-      test: ["CMD-SHELL", "test -f /tmp/call-events-ready && wget -q -O /dev/null 'http://127.0.0.1:8222/healthz?js-enabled-only=true'"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
       interval: 5s
       timeout: 5s
       retries: 10
