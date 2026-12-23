@@ -3,21 +3,17 @@ package bridge
 import (
 	// Internal
 	"bridge/internal/events"
+	"bridge/internal/telephony"
 
 	// Call Events
 	callsv1 "proto/gen/go/calls/v1"
 )
 
-// Providers
-var providers = map[string]callsv1.Provider{
-	"cartesia": callsv1.Provider_PROVIDER_CARTESIA,
-}
-
 type recorder struct {
-	callID   string
-	agentID  string
-	provider callsv1.Provider
-	publish  events.Publish
+	callID  string
+	agentID string
+	info    telephony.Info
+	publish events.Publish
 }
 
 // newRecorder makes a recorder that publishes one call's events.
@@ -30,10 +26,9 @@ type recorder struct {
 //   - the call's recorder
 func (b *Bridge) newRecorder(callID, agentID string) *recorder {
 	return &recorder{
-		callID:   callID,
-		agentID:  agentID,
-		provider: providers[b.agents.Name()],
-		publish:  b.publish,
+		callID:  callID,
+		agentID: agentID,
+		publish: b.publish,
 	}
 }
 
@@ -59,16 +54,45 @@ func (r *recorder) PublishCallAnswered(sipCallID string) {
 	})
 }
 
-// PublishAgentStarted publishes AgentStarted, once the agent is ready to talk.
+// PublishParticipantJoined publishes ParticipantJoined, once the phone is
+// answered or the agent is ready to talk.
 //
 // Parameters:
-//   - sessionID: the provider's ID for the agent's session
-func (r *recorder) PublishAgentStarted(sessionID string) {
+//   - kind: whether the phone or the agent joined
+func (r *recorder) PublishParticipantJoined(kind callsv1.ParticipantKind) {
 	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_AgentStarted{AgentStarted: &callsv1.AgentStarted{
-			Provider:          r.provider,
-			ProviderAgentId:   r.agentID,
-			ProviderSessionId: sessionID,
+		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
+			ParticipantId: r.info.ParticipantIdentities[kind],
+			Kind:          kind,
+		}},
+	})
+}
+
+// PublishParticipantFailed publishes ParticipantFailed with the error's message, and no code yet.
+//
+// Parameters:
+//   - kind: whether the phone or the agent failed
+//   - err: what went wrong
+func (r *recorder) PublishParticipantFailed(kind callsv1.ParticipantKind, err error) {
+	r.send(&callsv1.CallEvent{
+		Event: &callsv1.CallEvent_ParticipantFailed{ParticipantFailed: &callsv1.ParticipantFailed{
+			ParticipantId: r.info.ParticipantIdentities[kind],
+			Kind:          kind,
+			Message:       err.Error(),
+		}},
+	})
+}
+
+// PublishParticipantLeft publishes ParticipantLeft, once the phone has hung up
+// or the agent's session is over.
+//
+// Parameters:
+//   - kind: whether the phone or the agent left
+func (r *recorder) PublishParticipantLeft(kind callsv1.ParticipantKind) {
+	r.send(&callsv1.CallEvent{
+		Event: &callsv1.CallEvent_ParticipantLeft{ParticipantLeft: &callsv1.ParticipantLeft{
+			ParticipantId: r.info.ParticipantIdentities[kind],
+			Kind:          kind,
 		}},
 	})
 }
@@ -100,23 +124,6 @@ func (r *recorder) PublishAgentHeard(text string) {
 func (r *recorder) PublishDtmfSent(digits string) {
 	r.send(&callsv1.CallEvent{
 		Event: &callsv1.CallEvent_DtmfSent{DtmfSent: &callsv1.DtmfSent{Digits: digits}},
-	})
-}
-
-// PublishAgentFailed publishes AgentFailed with the error's message, and no code yet.
-//
-// Parameters:
-//   - err: what went wrong
-func (r *recorder) PublishAgentFailed(err error) {
-	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_AgentFailed{AgentFailed: &callsv1.AgentFailed{Message: err.Error()}},
-	})
-}
-
-// PublishAgentEnded publishes AgentEnded, once the agent's session is over.
-func (r *recorder) PublishAgentEnded() {
-	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_AgentEnded{AgentEnded: &callsv1.AgentEnded{}},
 	})
 }
 

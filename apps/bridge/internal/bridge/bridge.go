@@ -111,7 +111,7 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 }
 
 // talk lets the call's agent talk, returns when the call ends, and publishes
-// how the call ended. relay.Connect publishes what happens to the agent. A
+// how the call ended. relay.Connect publishes what happens in between. A
 // call that fails while the bridge stops counts as ended by the platform.
 //
 // Parameters:
@@ -123,7 +123,9 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 //   - nil when the call ends normally
 //   - an error if the agent or the call fails
 func (b *Bridge) talk(ctx context.Context, call telephony.Call, recorder *recorder) error {
-	recorder.PublishCallAnswered(call.Info().ID)
+	recorder.info = call.Info()
+	recorder.PublishCallAnswered(recorder.info.ID)
+	recorder.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP)
 
 	endedBy, err := relay.Connect(ctx, call, b.agents, recorder.agentID, recorder)
 	switch {

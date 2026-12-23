@@ -5,6 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	// Internal
+	"bridge/internal/telephony"
+
 	// Call Events
 	callsv1 "proto/gen/go/calls/v1"
 
@@ -23,10 +26,13 @@ func testRecorder() (*recorder, *[]*callsv1.CallEvent) {
 		*published = append(*published, event)
 	}
 	return &recorder{
-		callID:   testCallID,
-		agentID:  "agent-test",
-		provider: callsv1.Provider_PROVIDER_CARTESIA,
-		publish:  publish,
+		callID:  testCallID,
+		agentID: "agent-test",
+		info: telephony.Info{ParticipantIdentities: map[callsv1.ParticipantKind]string{
+			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testPhone,
+			callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: testAgent,
+		}},
+		publish: publish,
 	}, published
 }
 
@@ -37,18 +43,33 @@ func TestRecorderPublishesEachEvent(t *testing.T) {
 		expected *callsv1.CallEvent
 	}{
 		{
-			name:    "agent starts",
-			publish: func(r *recorder) { r.PublishAgentStarted("session-test") },
-			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_AgentStarted{AgentStarted: &callsv1.AgentStarted{
-				Provider:          callsv1.Provider_PROVIDER_CARTESIA,
-				ProviderAgentId:   "agent-test",
-				ProviderSessionId: "session-test",
+			name:    "phone joins",
+			publish: func(r *recorder) { r.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP) },
+			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
+				ParticipantId: testPhone,
+				Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,
 			}}},
 		},
 		{
-			name:     "agent fails",
-			publish:  func(r *recorder) { r.PublishAgentFailed(errors.New("agent unavailable")) },
-			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_AgentFailed{AgentFailed: &callsv1.AgentFailed{Message: "agent unavailable"}}},
+			name: "agent joins",
+			publish: func(r *recorder) {
+				r.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT)
+			},
+			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
+				ParticipantId: testAgent,
+				Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
+			}}},
+		},
+		{
+			name: "agent fails",
+			publish: func(r *recorder) {
+				r.PublishParticipantFailed(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT, errors.New("agent unavailable"))
+			},
+			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantFailed{ParticipantFailed: &callsv1.ParticipantFailed{
+				ParticipantId: testAgent,
+				Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
+				Message:       "agent unavailable",
+			}}},
 		},
 		{
 			name:     "agent sends digits",
@@ -56,9 +77,14 @@ func TestRecorderPublishesEachEvent(t *testing.T) {
 			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_DtmfSent{DtmfSent: &callsv1.DtmfSent{Digits: "1#"}}},
 		},
 		{
-			name:     "agent ends",
-			publish:  func(r *recorder) { r.PublishAgentEnded() },
-			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_AgentEnded{AgentEnded: &callsv1.AgentEnded{}}},
+			name:     "agent leaves",
+			publish:  func(r *recorder) { r.PublishParticipantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT) },
+			expected: participantLeft(testAgent, callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
+		},
+		{
+			name:     "phone leaves",
+			publish:  func(r *recorder) { r.PublishParticipantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP) },
+			expected: participantLeft(testPhone, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
 		},
 		{
 			name:     "agent speaks",

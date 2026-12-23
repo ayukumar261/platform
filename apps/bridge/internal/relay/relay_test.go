@@ -222,12 +222,29 @@ type fakeRecorder struct {
 	published []string
 }
 
-// PublishAgentStarted records the event with the session's ID.
+// PublishParticipantJoined records the event.
 //
 // Parameters:
-//   - sessionID: the session's ID
-func (r *fakeRecorder) PublishAgentStarted(sessionID string) {
-	r.published = append(r.published, "agent_started "+sessionID)
+//   - kind: who joined
+func (r *fakeRecorder) PublishParticipantJoined(kind callsv1.ParticipantKind) {
+	r.published = append(r.published, "joined "+kind.String())
+}
+
+// PublishParticipantFailed records the event with its error.
+//
+// Parameters:
+//   - kind: who failed
+//   - err: what went wrong
+func (r *fakeRecorder) PublishParticipantFailed(kind callsv1.ParticipantKind, err error) {
+	r.published = append(r.published, "failed "+kind.String()+" "+err.Error())
+}
+
+// PublishParticipantLeft records the event.
+//
+// Parameters:
+//   - kind: who left
+func (r *fakeRecorder) PublishParticipantLeft(kind callsv1.ParticipantKind) {
+	r.published = append(r.published, "left "+kind.String())
 }
 
 // PublishAgentSaid records the event with what the agent said.
@@ -252,19 +269,6 @@ func (r *fakeRecorder) PublishAgentHeard(text string) {
 //   - digits: the digits the agent sent
 func (r *fakeRecorder) PublishDtmfSent(digits string) {
 	r.published = append(r.published, "dtmf_sent "+digits)
-}
-
-// PublishAgentEnded records the event.
-func (r *fakeRecorder) PublishAgentEnded() {
-	r.published = append(r.published, "agent_ended")
-}
-
-// PublishAgentFailed records the event with its error.
-//
-// Parameters:
-//   - err: what went wrong
-func (r *fakeRecorder) PublishAgentFailed(err error) {
-	r.published = append(r.published, "agent_failed "+err.Error())
 }
 
 // fakes returns a call and a session with the given agent events queued.
@@ -321,11 +325,12 @@ func TestConnectPublishesConversation(t *testing.T) {
 	}
 
 	expected := []string{
-		"agent_started " + testSessionID,
+		"joined PARTICIPANT_KIND_AGENT",
 		"agent_said Hi",
 		"agent_heard Hello",
 		"dtmf_sent 1#",
-		"agent_ended",
+		"left PARTICIPANT_KIND_AGENT",
+		"left PARTICIPANT_KIND_SIP",
 	}
 	if !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected %v, got %v", expected, recorder.published)
@@ -384,27 +389,33 @@ func TestConnectClosesSessionWhenCallerHangsUp(t *testing.T) {
 	}
 }
 
-func TestConnectPublishesAgentEndedWhenCallerHangsUp(t *testing.T) {
+func TestConnectPublishesPhoneLeavingFirstWhenCallerHangsUp(t *testing.T) {
 	call, session := fakes()
 	call.hangUp()
 
 	recorder := &fakeRecorder{}
 	Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, recorder)
 
-	expected := []string{"agent_started " + testSessionID, "agent_ended"}
+	expected := []string{"joined PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_SIP", "left PARTICIPANT_KIND_AGENT"}
 	if !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected %v, got %v", expected, recorder.published)
 	}
 }
 
-func TestConnectReportsPlatformEndingLostCall(t *testing.T) {
+func TestConnectPublishesAgentLeavingFirstWhenCallIsLost(t *testing.T) {
 	call, session := fakes()
 	call.err = errors.New("disconnected")
 	call.hangUp()
 
-	endedBy, err := Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, &fakeRecorder{})
+	recorder := &fakeRecorder{}
+	endedBy, err := Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, recorder)
 	if !errors.Is(err, call.err) || endedBy != callsv1.EndedBy_ENDED_BY_PLATFORM {
 		t.Fatalf("expected the platform to end the call with %v, got %s and %v", call.err, endedBy, err)
+	}
+
+	expected := []string{"joined PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_SIP"}
+	if !slices.Equal(recorder.published, expected) {
+		t.Errorf("expected %v, got %v", expected, recorder.published)
 	}
 }
 
@@ -421,7 +432,7 @@ func TestConnectReportsAgentEndingSession(t *testing.T) {
 		t.Errorf("expected the agent to end the call, got %s", endedBy)
 	}
 
-	expected := []string{"agent_started " + testSessionID, "agent_ended"}
+	expected := []string{"joined PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_SIP"}
 	if !slices.Equal(recorder.published, expected) || !slices.Equal(call.actions, []string{"drain", "end"}) {
 		t.Errorf("expected %v and the call to drain and end, got %v and %v", expected, recorder.published, call.actions)
 	}
@@ -436,7 +447,7 @@ func TestConnectHangsUpWhenSessionCannotBeCreated(t *testing.T) {
 		t.Fatalf("expected %v, got %v", failure, err)
 	}
 
-	expected := []string{"agent_failed agent unavailable"}
+	expected := []string{"failed PARTICIPANT_KIND_AGENT agent unavailable", "left PARTICIPANT_KIND_SIP"}
 	if !slices.Equal(call.actions, []string{"end"}) || !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected the call to end and %v, got %v and %v", expected, call.actions, recorder.published)
 	}
@@ -461,7 +472,7 @@ func TestConnectPublishesStartFailure(t *testing.T) {
 	recorder := &fakeRecorder{}
 	Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, recorder)
 
-	expected := []string{"agent_failed agent unavailable"}
+	expected := []string{"failed PARTICIPANT_KIND_AGENT agent unavailable", "left PARTICIPANT_KIND_SIP"}
 	if !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected %v, got %v", expected, recorder.published)
 	}
@@ -474,7 +485,7 @@ func TestConnectPublishesAgentFailure(t *testing.T) {
 	recorder := &fakeRecorder{}
 	Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, recorder)
 
-	expected := []string{"agent_started " + testSessionID, "agent_failed agent unavailable"}
+	expected := []string{"joined PARTICIPANT_KIND_AGENT", "failed PARTICIPANT_KIND_AGENT agent unavailable", "left PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_SIP"}
 	if !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected %v, got %v", expected, recorder.published)
 	}
@@ -515,7 +526,11 @@ func TestConnectReportsFailedHangUp(t *testing.T) {
 	session.end(nil)
 	call.endErr = errors.New("hang up failed")
 
-	if _, err := Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, &fakeRecorder{}); !errors.Is(err, call.endErr) {
+	recorder := &fakeRecorder{}
+	if _, err := Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, recorder); !errors.Is(err, call.endErr) {
 		t.Fatalf("expected %v, got %v", call.endErr, err)
+	}
+	if slices.Contains(recorder.published, "left PARTICIPANT_KIND_SIP") {
+		t.Errorf("expected no departure for a phone that may still be connected, got %v", recorder.published)
 	}
 }

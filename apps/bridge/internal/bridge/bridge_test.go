@@ -25,6 +25,8 @@ import (
 const (
 	testRoomName  = "call_+15551234567_aB3xYz9QkLmN"
 	testSIPCallID = "SCL_test"
+	testPhone     = "phone-test"
+	testAgent     = "agent-42"
 )
 
 // Test Call ID
@@ -87,11 +89,16 @@ type fakeCall struct {
 	end func(context.Context) error
 }
 
-// Info returns testSIPCallID as the call's ID.
+// Info returns the call's ID and participants.
 //
 // Returns:
 //   - the call's details
-func (fakeCall) Info() telephony.Info { return telephony.Info{ID: testSIPCallID} }
+func (fakeCall) Info() telephony.Info {
+	return telephony.Info{ID: testSIPCallID, ParticipantIdentities: map[callsv1.ParticipantKind]string{
+		callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testPhone,
+		callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: testAgent,
+	}}
+}
 
 // Done keeps the call connected until it is hung up.
 //
@@ -127,6 +134,20 @@ func (fakeCall) DrainAudio(context.Context) error { return nil }
 //   - the error from end
 func (c fakeCall) End(ctx context.Context) error {
 	return c.end(ctx)
+}
+
+// participantLeft returns the event for one side leaving the test call.
+//
+// Parameters:
+//   - participantID: who left
+//   - kind: whether the phone or the agent left
+//
+// Returns:
+//   - the ParticipantLeft event
+func participantLeft(participantID string, kind callsv1.ParticipantKind) *callsv1.CallEvent {
+	return &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantLeft{
+		ParticipantLeft: &callsv1.ParticipantLeft{ParticipantId: participantID, Kind: kind},
+	}}
 }
 
 // ignoreEvents drops a call event.
@@ -356,9 +377,16 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 			To:        "+16692011081",
 		}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{SipCallId: testSIPCallID}}},
-		{CallId: testCallID, Event: &callsv1.CallEvent_AgentFailed{AgentFailed: &callsv1.AgentFailed{
-			Message: "agent unavailable",
+		{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
+			ParticipantId: testPhone,
+			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,
 		}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantFailed{ParticipantFailed: &callsv1.ParticipantFailed{
+			ParticipantId: testAgent,
+			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
+			Message:       "agent unavailable",
+		}}},
+		participantLeft(testPhone, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{
 			Message: "create agent session: agent unavailable",
 		}}},
@@ -368,9 +396,13 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 func TestAnswerPublishesAgentHangingUp(t *testing.T) {
 	published := answerWithSession(t.Context(), true)
 
-	expectEvents(t, published[2:], []*callsv1.CallEvent{
-		{CallId: testCallID, Event: &callsv1.CallEvent_AgentStarted{AgentStarted: &callsv1.AgentStarted{ProviderAgentId: inbound.AgentID, ProviderSessionId: "session-test"}}},
-		{CallId: testCallID, Event: &callsv1.CallEvent_AgentEnded{AgentEnded: &callsv1.AgentEnded{}}},
+	expectEvents(t, published[3:], []*callsv1.CallEvent{
+		{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
+			ParticipantId: testAgent,
+			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
+		}}},
+		participantLeft(testAgent, callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
+		participantLeft(testPhone, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: callsv1.EndedBy_ENDED_BY_AGENT}}},
 	})
 }
