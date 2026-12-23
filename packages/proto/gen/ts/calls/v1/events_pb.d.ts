@@ -89,24 +89,6 @@ export declare type CallEvent = Message<"calls.v1.CallEvent"> & {
     case: "dtmfReceived";
   } | {
     /**
-     * @generated from field: calls.v1.AgentStarted agent_started = 17;
-     */
-    value: AgentStarted;
-    case: "agentStarted";
-  } | {
-    /**
-     * @generated from field: calls.v1.AgentEnded agent_ended = 18;
-     */
-    value: AgentEnded;
-    case: "agentEnded";
-  } | {
-    /**
-     * @generated from field: calls.v1.AgentFailed agent_failed = 19;
-     */
-    value: AgentFailed;
-    case: "agentFailed";
-  } | {
-    /**
      * @generated from field: calls.v1.AgentSaid agent_said = 21;
      */
     value: AgentSaid;
@@ -309,65 +291,6 @@ export declare type DtmfReceived = Message<"calls.v1.DtmfReceived"> & {
  * Use `create(DtmfReceivedSchema)` to create a new message.
  */
 export declare const DtmfReceivedSchema: GenMessage<DtmfReceived>;
-
-/**
- * @generated from message calls.v1.AgentStarted
- */
-export declare type AgentStarted = Message<"calls.v1.AgentStarted"> & {
-  /**
-   * @generated from field: calls.v1.Provider provider = 1;
-   */
-  provider: Provider;
-
-  /**
-   * @generated from field: string provider_agent_id = 2;
-   */
-  providerAgentId: string;
-
-  /**
-   * @generated from field: string provider_session_id = 3;
-   */
-  providerSessionId: string;
-};
-
-/**
- * Describes the message calls.v1.AgentStarted.
- * Use `create(AgentStartedSchema)` to create a new message.
- */
-export declare const AgentStartedSchema: GenMessage<AgentStarted>;
-
-/**
- * @generated from message calls.v1.AgentEnded
- */
-export declare type AgentEnded = Message<"calls.v1.AgentEnded"> & {
-};
-
-/**
- * Describes the message calls.v1.AgentEnded.
- * Use `create(AgentEndedSchema)` to create a new message.
- */
-export declare const AgentEndedSchema: GenMessage<AgentEnded>;
-
-/**
- * @generated from message calls.v1.AgentFailed
- */
-export declare type AgentFailed = Message<"calls.v1.AgentFailed"> & {
-  /**
-   * @generated from field: string code = 1;
-   */
-  code: string;
-
-  /**
-   * @generated from field: string message = 2;
-   */
-  message: string;
-};
-
-/**
- * Describes the message calls.v1.AgentFailed.
- * Use `create(AgentFailedSchema)` to create a new message.
- */
-export declare const AgentFailedSchema: GenMessage<AgentFailed>;
 
 /**
  * @generated from message calls.v1.AgentSaid

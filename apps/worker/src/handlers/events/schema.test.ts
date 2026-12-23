@@ -71,7 +71,7 @@ test("bytes that are not a call event are rejected", () => {
 });
 
 test("events without an ID, call ID, time, or payload are rejected", () => {
-  const payload = { case: "agentEnded", value: {} } as const;
+  const payload = { case: "participantLeft", value: {} } as const;
   assert.throws(
     () => parseCallEvent(encode({ id: "", event: payload })),
     /Invalid event ID/,

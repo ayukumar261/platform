@@ -125,7 +125,7 @@ func TestEncodeRejectsIncompleteEvents(t *testing.T) {
 	for _, event := range []*callsv1.CallEvent{
 		nil,
 		{CallId: "call-42"},
-		{Event: &callsv1.CallEvent_AgentEnded{AgentEnded: &callsv1.AgentEnded{}}},
+		{Event: &callsv1.CallEvent_ParticipantLeft{ParticipantLeft: &callsv1.ParticipantLeft{}}},
 	} {
 		if _, err := encode(event); err == nil {
 			t.Errorf("expected an error for %v", event)

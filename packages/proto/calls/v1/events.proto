@@ -5,6 +5,8 @@ package calls.v1;
 import "google/protobuf/timestamp.proto";
 
 message CallEvent {
+  reserved 17 to 19;
+
   string id = 1;
   string call_id = 2;
   google.protobuf.Timestamp occurred_at = 3;
@@ -19,9 +21,6 @@ message CallEvent {
     ParticipantLeft participant_left = 14;
     DtmfSent dtmf_sent = 15;
     DtmfReceived dtmf_received = 16;
-    AgentStarted agent_started = 17;
-    AgentEnded agent_ended = 18;
-    AgentFailed agent_failed = 19;
     AgentSaid agent_said = 21;
     AgentHeard agent_heard = 22;
   }
@@ -69,19 +68,6 @@ message DtmfSent {
 
 message DtmfReceived {
   string digits = 1;
-}
-
-message AgentStarted {
-  Provider provider = 1;
-  string provider_agent_id = 2;
-  string provider_session_id = 3;
-}
-
-message AgentEnded {}
-
-message AgentFailed {
-  string code = 1;
-  string message = 2;
 }
 
 message AgentSaid {
