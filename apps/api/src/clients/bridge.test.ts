@@ -92,7 +92,7 @@ test("a timeout leaves the call unconfirmed without retrying", async (t) => {
   });
   await assert.rejects(
     new BridgeClient(url, BRIDGE_API_TOKEN, 100).createCall(REQUEST),
-    { name: "ServiceUnavailableError", code: "call_unconfirmed" },
+    { name: "ServiceUnavailableError", code: "call_not_confirmed" },
   );
   assert.equal(requests, 1);
 });
@@ -120,7 +120,7 @@ test("a dropped connection leaves the call unconfirmed", async (t) => {
   const url = await listen(t, (req) => req.socket.destroy());
   await assert.rejects(
     new BridgeClient(url, BRIDGE_API_TOKEN).createCall(REQUEST),
-    { name: "ServiceUnavailableError", code: "call_unconfirmed" },
+    { name: "ServiceUnavailableError", code: "call_not_confirmed" },
   );
 });
 

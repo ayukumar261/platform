@@ -105,7 +105,7 @@ export function createCall(bridge: Bridge, database: Database): RequestHandler {
       });
     } catch (error) {
       // Mark the call as failed
-      if (error instanceof HttpError && error.code !== "call_unconfirmed") {
+      if (error instanceof HttpError && error.code !== "call_not_confirmed") {
         await database
           .updateTable("calls")
           .set({

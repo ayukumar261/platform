@@ -26,7 +26,7 @@ export class BridgeClient implements Bridge {
    * after it has accepted the request, so this client never retries a POST.
    * Each new request can place another call.
    *
-   * The error code "call_unconfirmed" means the call may have started. Every
+   * The error code "call_not_confirmed" means the call may have started. Every
    * other error means it did not.
    *
    * @param request - The call's ID, checked destination number, and agent.
@@ -67,9 +67,9 @@ export class BridgeClient implements Bridge {
 
       // Handle an unknown outcome
       throw new ServiceUnavailableError({
-        code: "bridge_unavailable",
+        code: "call_not_confirmed",
         message:
-          "The bridge is not accepting calls.",
+          "Could not confirm call acceptance. The call may already have started.",
         cause: error,
       });
     }

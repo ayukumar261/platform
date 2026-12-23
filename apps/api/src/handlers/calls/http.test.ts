@@ -192,7 +192,7 @@ test("POST /call accepts the allowed number without a caller token and authentic
 test("POST /call marks the call as failed only when it certainly did not start", async (t) => {
   for (const { code, failed } of [
     { code: "bridge_unavailable", failed: true },
-    { code: "call_unconfirmed", failed: false },
+    { code: "call_not_confirmed", failed: false },
   ]) {
     const { database, queries } = fakeDatabase([STORED_AGENT]);
     const url = await listen(
