@@ -164,7 +164,7 @@ test("POST /call saves the call, queues it, and returns its ID", async (t) => {
   );
 });
 
-test("POST /call leaves the call queued when NATS does not confirm it", async (t) => {
+test("POST /call marks the call as failed when NATS does not confirm it", async (t) => {
   const { database, queries } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
@@ -181,7 +181,19 @@ test("POST /call leaves the call queued when NATS does not confirm it", async (t
   );
 
   assert.equal(response.status, 503);
-  assert.ok(!queries.some(({ sql }) => sql.startsWith("update")));
+  const insert = queries.find(({ sql }) => sql.startsWith("insert"));
+  const update = queries.at(-1);
+  assert.equal(
+    update?.sql,
+    'update "calls" set "ended_at" = $1, "failure_code" = $2, "failure_message" = $3 where "id" = $4',
+  );
+  const [endedAt, ...rest] = update.parameters;
+  assert.ok(endedAt instanceof Date);
+  assert.deepEqual(rest, [
+    "nats_unavailable",
+    "Test failure.",
+    insert?.parameters[0],
+  ]);
 });
 
 test("POST /call does not queue a call that cannot be saved", async (t) => {

@@ -15,6 +15,7 @@ import type { PublishCallRequest } from "../../clients/nats.ts";
 // Errors
 import {
   ForbiddenError,
+  HttpError,
   NotFoundError,
   UnsupportedMediaTypeError,
 } from "../../lib/errors/index.ts";
@@ -48,7 +49,8 @@ const PROVIDERS: Record<string, Provider> = { cartesia: Provider.CARTESIA };
  *
  * Acceptance means NATS stored the request, which outlives a bridge restart.
  * It does not mean the phone answered. A saved call without a start time is
- * queued, and it stays queued if NATS does not confirm the request.
+ * queued. It is marked as failed if NATS does not confirm the request, though
+ * in rare cases that call can still start.
  * The "Call accepted" log and the bridge's later call logs share one call_id.
  *
  * @param database - The PostgreSQL database that stores agents and calls.
@@ -110,14 +112,30 @@ export function createCall(
       .execute();
 
     // Queue the call
-    await publish({
-      callId,
-      from: PHONE_NUMBER,
-      to: request.to,
-      carrier: CARRIER,
-      provider: PROVIDERS[agent.provider],
-      providerAgentId: agent.providerAgentId,
-    });
+    try {
+      await publish({
+        callId,
+        from: PHONE_NUMBER,
+        to: request.to,
+        carrier: CARRIER,
+        provider: PROVIDERS[agent.provider],
+        providerAgentId: agent.providerAgentId,
+      });
+    } catch (error) {
+      // Mark the call as failed
+      if (error instanceof HttpError) {
+        await database
+          .updateTable("calls")
+          .set({
+            endedAt: new Date(),
+            failureCode: error.code,
+            failureMessage: error.message,
+          })
+          .where("id", "=", callId)
+          .execute();
+      }
+      throw error;
+    }
     log.info("Call accepted", {
       call_id: callId,
       agent_id: request.agentId,
