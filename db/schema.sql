@@ -15,6 +15,7 @@ CREATE TABLE calls (
   direction text CHECK (direction IN ('inbound', 'outbound')),
   "from" text,
   "to" text,
+  created_at timestamptz NOT NULL DEFAULT now(),
   started_at timestamptz,
   answered_at timestamptz,
   ended_at timestamptz,
