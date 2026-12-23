@@ -11,6 +11,7 @@ import (
 	"time"
 
 	// Internal
+	"bridge/internal/events"
 	"bridge/internal/telephony"
 
 	// Call Requests
@@ -62,6 +63,7 @@ type Consumer struct {
 	conn      *nats.Conn
 	jetStream jetstream.JetStream
 	dial      func(Request)
+	publish   events.Publish
 }
 
 // NewConsumer connects to NATS, and keeps reconnecting in the background if
@@ -70,11 +72,12 @@ type Consumer struct {
 // Parameters:
 //   - url: the NATS server's address
 //   - dial: starts one call in the background, and must return quickly
+//   - publish: queues the CallFailed event of a rejected request
 //
 // Returns:
 //   - a consumer for call requests
 //   - an error if the connection settings are invalid
-func NewConsumer(url string, dial func(Request)) (*Consumer, error) {
+func NewConsumer(url string, dial func(Request), publish events.Publish) (*Consumer, error) {
 	conn, err := nats.Connect(url, nats.Name("bridge"), nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1))
 	if err != nil {
 		return nil, err
@@ -85,7 +88,7 @@ func NewConsumer(url string, dial func(Request)) (*Consumer, error) {
 		conn.Close()
 		return nil, err
 	}
-	return &Consumer{conn: conn, jetStream: jetStream, dial: dial}, nil
+	return &Consumer{conn: conn, jetStream: jetStream, dial: dial, publish: publish}, nil
 }
 
 // Run dials the queued call requests until ctx is cancelled, then disconnects.
@@ -143,7 +146,7 @@ func (c *Consumer) read(ctx context.Context) error {
 // handle takes one call request off the queue, then dials it.
 //
 // The steps are:
-//  1. Check the request, and drop it if it is invalid.
+//  1. Check the request. If it is invalid, mark its call as failed and drop it.
 //  2. Acknowledge it, and wait for NATS to confirm.
 //  3. Dial it.
 //
@@ -154,9 +157,17 @@ func (c *Consumer) read(ctx context.Context) error {
 //   - ctx: leaves the request in the queue if it is already cancelled
 //   - message: the message that holds the request
 func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
-	request, err := parseRequest(message.Data())
+	callID, request, err := parseRequest(message.Data())
 	if err != nil {
-		slog.Error("Call request rejected", "error", err)
+		slog.Error("Call request rejected", "call_id", callID, "error", err)
+
+		// Mark the call as failed
+		if callID != "" {
+			c.publish(&callsv1.CallEvent{
+				CallId: callID,
+				Event:  &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{Message: err.Error()}},
+			})
+		}
 		if err := message.Term(); err != nil {
 			slog.Error("Drop call request failed", "error", err)
 		}
@@ -172,7 +183,7 @@ func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
 	acknowledge, cancel := context.WithTimeout(context.WithoutCancel(ctx), ackTimeout)
 	defer cancel()
 	if err := message.DoubleAck(acknowledge); err != nil {
-		slog.Error("Acknowledge call request failed", "call_id", telephony.CallID(request.RoomName), "error", err)
+		slog.Error("Acknowledge call request failed", "call_id", callID, "error", err)
 		return
 	}
 
@@ -180,45 +191,46 @@ func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
 }
 
 // parseRequest decodes a call request and checks that it can be dialed. Its
-// errors leave out the phone numbers, because they are logged.
+// errors leave out the phone numbers, because they are logged and stored.
 //
 // Parameters:
 //   - data: the Protobuf bytes from the API
 //
 // Returns:
+//   - the call ID, or "" if it is missing or invalid
 //   - the request, ready to dial
 //   - an error naming the first invalid field
-func parseRequest(data []byte) (Request, error) {
+func parseRequest(data []byte) (string, Request, error) {
 	var request callsv1.CallRequest
 	if err := proto.Unmarshal(data, &request); err != nil {
-		return Request{}, fmt.Errorf("decode call request: %w", err)
+		return "", Request{}, fmt.Errorf("decode call request: %w", err)
 	}
 
 	// Check the call ID and numbers
 	if err := uuid.Validate(request.CallId); err != nil {
-		return Request{}, errors.New("invalid call ID")
+		return "", Request{}, errors.New("invalid call ID")
 	}
 	if !phonePattern.MatchString(request.From) {
-		return Request{}, fmt.Errorf("invalid from number for call %s", request.CallId)
+		return request.CallId, Request{}, errors.New("invalid from number")
 	}
 	if !phonePattern.MatchString(request.To) {
-		return Request{}, fmt.Errorf("invalid to number for call %s", request.CallId)
+		return request.CallId, Request{}, errors.New("invalid to number")
 	}
 
 	// Check the carrier and agent
 	carrier, ok := carrierNames[request.Carrier]
 	if !ok {
-		return Request{}, fmt.Errorf("unknown carrier %s for call %s", request.Carrier, request.CallId)
+		return request.CallId, Request{}, fmt.Errorf("unknown carrier %s", request.Carrier)
 	}
 	provider, ok := providerNames[request.Provider]
 	if !ok {
-		return Request{}, fmt.Errorf("unknown provider %s for call %s", request.Provider, request.CallId)
+		return request.CallId, Request{}, fmt.Errorf("unknown provider %s", request.Provider)
 	}
 	if strings.TrimSpace(request.ProviderAgentId) == "" {
-		return Request{}, fmt.Errorf("missing provider agent ID for call %s", request.CallId)
+		return request.CallId, Request{}, errors.New("missing provider agent ID")
 	}
 
-	return Request{
+	return request.CallId, Request{
 		RoomName:        telephony.RoomName(request.To, request.CallId),
 		From:            request.From,
 		To:              request.To,

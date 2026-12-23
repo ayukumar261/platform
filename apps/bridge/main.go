@@ -128,7 +128,7 @@ func main() {
 	}
 
 	// Dial queued call requests
-	consumer, err := outbound.NewConsumer(configuration.NATSURL, dial)
+	consumer, err := outbound.NewConsumer(configuration.NATSURL, dial, publisher.Publish)
 	if err != nil {
 		fatal("Connect to NATS failed", err)
 	}

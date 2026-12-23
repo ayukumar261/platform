@@ -79,7 +79,8 @@ func callRequestMessage() *callsv1.CallRequest {
 // Returns:
 //   - what happened to the message, in order
 //   - the requests that were dialed
-func handleRequest(ctx context.Context, t *testing.T, request *callsv1.CallRequest, ackError error) ([]string, []Request) {
+//   - the events that were published
+func handleRequest(ctx context.Context, t *testing.T, request *callsv1.CallRequest, ackError error) ([]string, []Request, []*callsv1.CallEvent) {
 	t.Helper()
 	data, err := proto.Marshal(request)
 	if err != nil {
@@ -88,12 +89,16 @@ func handleRequest(ctx context.Context, t *testing.T, request *callsv1.CallReque
 
 	var steps []string
 	var dialed []Request
-	consumer := &Consumer{dial: func(request Request) {
-		steps = append(steps, "dial")
-		dialed = append(dialed, request)
-	}}
+	var published []*callsv1.CallEvent
+	consumer := &Consumer{
+		dial: func(request Request) {
+			steps = append(steps, "dial")
+			dialed = append(dialed, request)
+		},
+		publish: func(event *callsv1.CallEvent) { published = append(published, event) },
+	}
 	consumer.handle(ctx, fakeMessage{data: data, ackError: ackError, steps: &steps})
-	return steps, dialed
+	return steps, dialed, published
 }
 
 // captureLogs collects the default logger's output for one test.
@@ -113,10 +118,13 @@ func captureLogs(t *testing.T) *strings.Builder {
 }
 
 func TestHandleAcknowledgesBeforeDialing(t *testing.T) {
-	steps, dialed := handleRequest(t.Context(), t, callRequestMessage(), nil)
+	steps, dialed, published := handleRequest(t.Context(), t, callRequestMessage(), nil)
 
 	if !slices.Equal(steps, []string{"ack", "dial"}) {
 		t.Fatalf("expected an acknowledgement and then a dial, got %v", steps)
+	}
+	if len(published) != 0 {
+		t.Fatalf("expected no events, got %v", published)
 	}
 	expected := Request{
 		RoomName:        "call_+15551234567_" + callID,
@@ -133,10 +141,13 @@ func TestHandleAcknowledgesBeforeDialing(t *testing.T) {
 
 func TestHandleDoesNotDialWithoutConfirmation(t *testing.T) {
 	logs := captureLogs(t)
-	steps, _ := handleRequest(t.Context(), t, callRequestMessage(), errors.New("timeout"))
+	steps, _, published := handleRequest(t.Context(), t, callRequestMessage(), errors.New("timeout"))
 
 	if !slices.Equal(steps, []string{"ack"}) {
 		t.Fatalf("expected no dial, got %v", steps)
+	}
+	if len(published) != 0 {
+		t.Fatalf("expected no events for a request that may be redelivered, got %v", published)
 	}
 	if !strings.Contains(logs.String(), "call_id="+callID) {
 		t.Fatalf("expected the call ID in the log line, got %q", logs)
@@ -147,12 +158,12 @@ func TestHandleLeavesRequestInQueueWhenStopping(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if steps, _ := handleRequest(ctx, t, callRequestMessage(), nil); len(steps) != 0 {
+	if steps, _, _ := handleRequest(ctx, t, callRequestMessage(), nil); len(steps) != 0 {
 		t.Fatalf("expected the request to stay in the queue, got %v", steps)
 	}
 }
 
-func TestHandleDropsInvalidRequests(t *testing.T) {
+func TestHandleFailsAndDropsInvalidRequests(t *testing.T) {
 	for name, change := range map[string]func(*callsv1.CallRequest){
 		"call ID":           func(r *callsv1.CallRequest) { r.CallId = "wrong" },
 		"from number":       func(r *callsv1.CallRequest) { r.From = "" },
@@ -166,18 +177,34 @@ func TestHandleDropsInvalidRequests(t *testing.T) {
 			request := callRequestMessage()
 			change(request)
 
-			if steps, _ := handleRequest(t.Context(), t, request, nil); !slices.Equal(steps, []string{"drop"}) {
+			steps, _, published := handleRequest(t.Context(), t, request, nil)
+			if !slices.Equal(steps, []string{"drop"}) {
 				t.Fatalf("expected the request to be dropped, got %v", steps)
 			}
 			if line := logs.String(); !strings.Contains(line, name) || strings.Contains(line, "555") {
 				t.Fatalf("expected a log line that names the %s without a number, got %q", name, line)
+			}
+
+			// Check that the call is marked as failed if its ID is known
+			if name == "call ID" {
+				if len(published) != 0 {
+					t.Fatalf("expected no event without a call ID, got %v", published)
+				}
+				return
+			}
+			if len(published) != 1 || published[0].CallId != callID {
+				t.Fatalf("expected one event for the call, got %v", published)
+			}
+			message := published[0].GetCallFailed().GetMessage()
+			if !strings.Contains(message, name) || strings.Contains(message, "555") {
+				t.Fatalf("expected a CallFailed that names the %s without a number, got %q", name, message)
 			}
 		})
 	}
 }
 
 func TestParseRequestRejectsOtherBytes(t *testing.T) {
-	if _, err := parseRequest([]byte{1, 2, 3}); err == nil {
+	if _, _, err := parseRequest([]byte{1, 2, 3}); err == nil {
 		t.Fatal("expected an error for bytes that are not a call request")
 	}
 }
