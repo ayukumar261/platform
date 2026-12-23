@@ -16,7 +16,9 @@ import { BridgeClient } from "./bridge.ts";
 // Constants
 const REQUEST = {
   callId: "7f89fb58-646e-44f1-b91c-a430c06bc912",
+  from: "+15550000000",
   to: "+15551234567",
+  carrier: "twilio",
   provider: "cartesia",
   providerAgentId: "agent_123",
 };
@@ -71,7 +73,7 @@ test("failed bridge responses are mapped without leaking bodies or retrying", as
   }
 });
 
-test("an accepted call sends its ID, number, and agent once", async (t) => {
+test("an accepted call sends every field once", async (t) => {
   const bodies: unknown[] = [];
   const url = await listen(t, async (req, res) => {
     const chunks: Buffer[] = [];

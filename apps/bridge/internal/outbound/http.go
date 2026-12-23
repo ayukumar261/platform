@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	// Internal
@@ -27,7 +28,9 @@ var phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{1,14}$`)
 
 type Request struct {
 	RoomName        string
+	From            string
 	To              string
+	Carrier         string
 	Provider        string
 	ProviderAgentID string
 }
@@ -114,7 +117,9 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 	decoder.DisallowUnknownFields()
 	var body struct {
 		CallID          string `json:"callId"`
+		From            string `json:"from"`
 		To              string `json:"to"`
+		Carrier         string `json:"carrier"`
 		Provider        string `json:"provider"`
 		ProviderAgentID string `json:"providerAgentId"`
 	}
@@ -133,7 +138,7 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 		if errors.As(err, &tooLarge) {
 			return httperror.PayloadTooLarge("payload_too_large", "Keep the request body within 4 KB.")
 		}
-		return httperror.BadRequest("invalid_request", "Provide one JSON object containing only callId, to, provider, and providerAgentId.")
+		return httperror.BadRequest("invalid_request", "Provide one JSON object containing only callId, from, to, carrier, provider, and providerAgentId.")
 	}
 
 	// Require a call ID
@@ -141,9 +146,17 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 		return httperror.BadRequest("invalid_call_id", "Provide callId as a UUID.")
 	}
 
-	// Check the destination before starting any work
+	// Check phone numbers before starting anything
+	if !phonePattern.MatchString(body.From) {
+		return httperror.BadRequest("invalid_phone_number", "Provide from in international format, such as +15551234567.")
+	}
 	if !phonePattern.MatchString(body.To) {
 		return httperror.BadRequest("invalid_phone_number", "Provide to in international format, such as +15551234567.")
+	}
+
+	// Require a known carrier
+	if !slices.Contains(carriers, body.Carrier) {
+		return httperror.BadRequest("unknown_carrier", fmt.Sprintf("Set carrier to one of: %s.", strings.Join(carriers, ", ")))
 	}
 
 	// Require the agent that talks on the call
@@ -160,7 +173,7 @@ func (h *Handler) accept(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	// Start the call
-	h.dial(Request{RoomName: telephony.RoomName(body.To, body.CallID), To: body.To, Provider: body.Provider, ProviderAgentID: body.ProviderAgentID})
+	h.dial(Request{RoomName: telephony.RoomName(body.To, body.CallID), From: body.From, To: body.To, Carrier: body.Carrier, Provider: body.Provider, ProviderAgentID: body.ProviderAgentID})
 	w.WriteHeader(http.StatusAccepted)
 	return nil
 }

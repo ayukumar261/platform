@@ -35,6 +35,7 @@ const TEST_ENVIRONMENT = {
 };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ALLOWED_PHONE_NUMBER = "+19452412002";
+const PHONE_NUMBER = "+16692011081";
 const AGENT_ID = "019a8f3e-7c1d-7b2a-9e4f-3c5d6e7f8a9b";
 const STORED_AGENT = { provider: "cartesia", provider_agent_id: "agent_123" };
 
@@ -168,7 +169,9 @@ test("POST /call accepts the allowed number without a caller token and authentic
       authorization: `Bearer ${TEST_ENVIRONMENT.BRIDGE_API_TOKEN}`,
       body: {
         callId,
+        from: PHONE_NUMBER,
         to: ALLOWED_PHONE_NUMBER,
+        carrier: "twilio",
         provider: "cartesia",
         providerAgentId: "agent_123",
       },
@@ -182,8 +185,8 @@ test("POST /call accepts the allowed number without a caller token and authentic
         parameters: [AGENT_ID],
       },
       {
-        sql: 'insert into "calls" ("id", "direction", "to") values ($1, $2, $3)',
-        parameters: [callId, "outbound", ALLOWED_PHONE_NUMBER],
+        sql: 'insert into "calls" ("id", "direction", "from", "to") values ($1, $2, $3, $4)',
+        parameters: [callId, "outbound", PHONE_NUMBER, ALLOWED_PHONE_NUMBER],
       },
     ],
   );

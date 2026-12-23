@@ -120,7 +120,7 @@ func main() {
 		calls.Go(func() {
 			logger := slog.With("direction", telephony.Outbound, "call_id", telephony.CallID(request.RoomName), "provider", request.Provider, "provider_agent_id", request.ProviderAgentID)
 			logger.Info("Call started")
-			if err := bridge.Dial(running, "twilio", request); err != nil {
+			if err := bridge.Dial(running, request); err != nil {
 				logger.Error("Call failed", "error", err)
 				return
 			}

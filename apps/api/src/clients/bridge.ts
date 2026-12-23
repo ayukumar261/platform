@@ -19,7 +19,7 @@ export class BridgeClient implements Bridge {
   }
 
   /**
-   * createCall asks the bridge to start one outbound call through Twilio,
+   * createCall asks the bridge to start one outbound call,
    * connecting the provider's agent once the phone answers.
    *
    * The bridge owns the conversation after acceptance. A timeout can happen
@@ -29,7 +29,7 @@ export class BridgeClient implements Bridge {
    * The error code "call_not_confirmed" means the call may have started. Every
    * other error means it did not.
    *
-   * @param request - The call's ID, checked destination number, and agent.
+   * @param request - The call's ID, numbers, carrier, and agent.
    * @returns Resolves once the bridge accepts the call.
    * @throws ServiceUnavailableError when the bridge is unreachable or stopping.
    * @throws BadGatewayError when the bridge rejects the request.
@@ -46,7 +46,9 @@ export class BridgeClient implements Bridge {
         },
         body: JSON.stringify({
           callId: request.callId,
+          from: request.from,
           to: request.to,
+          carrier: request.carrier,
           provider: request.provider,
           providerAgentId: request.providerAgentId,
         }),

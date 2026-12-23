@@ -17,7 +17,7 @@ import (
 // Constants
 const (
 	callID   = "7f89fb58-646e-44f1-b91c-a430c06bc912"
-	callBody = `{"callId":"` + callID + `","to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`
+	callBody = `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`
 )
 
 // callRequest prepares a private request without contacting a carrier.
@@ -51,7 +51,7 @@ func TestHandlerStartsAcceptedCall(t *testing.T) {
 	if len(started) != 1 {
 		t.Fatalf("expected one call, got %d", len(started))
 	}
-	expected := Request{RoomName: "call_+15551234567_" + callID, To: "+15551234567", Provider: "cartesia", ProviderAgentID: "agent_123"}
+	expected := Request{RoomName: "call_+15551234567_" + callID, From: "+15550000000", To: "+15551234567", Carrier: "twilio", Provider: "cartesia", ProviderAgentID: "agent_123"}
 	if started[0] != expected {
 		t.Fatalf("expected %+v, got %+v", expected, started[0])
 	}
@@ -82,21 +82,24 @@ func TestHandlerRejectsRequestsBeforeDialing(t *testing.T) {
 		{name: "array", body: `[]`, status: 400},
 		{name: "missing call ID", body: `{"to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`, status: 400},
 		{name: "malformed call ID", body: `{"callId":"wrong","to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`, status: 400},
+		{name: "missing from number", body: `{"callId":"` + callID + `","carrier":"twilio","to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`, status: 400},
+		{name: "missing carrier", body: `{"callId":"` + callID + `","from":"+15550000000","to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`, status: 400},
+		{name: "unknown carrier", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"unknown","to":"+15551234567","provider":"cartesia","providerAgentId":"agent_123"}`, status: 400},
 		{name: "missing number", body: `{"callId":"` + callID + `"}`, status: 400},
-		{name: "numeric number", body: `{"callId":"` + callID + `","to":15551234567}`, status: 400},
-		{name: "local number", body: `{"callId":"` + callID + `","to":"5551234567"}`, status: 400},
-		{name: "zero country code", body: `{"callId":"` + callID + `","to":"+0123456789"}`, status: 400},
-		{name: "long number", body: `{"callId":"` + callID + `","to":"+1234567890123456"}`, status: 400},
-		{name: "number suffix", body: `{"callId":"` + callID + `","to":"+15551234567\n"}`, status: 400},
-		{name: "SIP address", body: `{"callId":"` + callID + `","to":"sip:someone@example.com"}`, status: 400},
-		{name: "missing provider", body: `{"callId":"` + callID + `","to":"+15551234567","providerAgentId":"agent_123"}`, status: 400},
-		{name: "blank provider", body: `{"callId":"` + callID + `","to":"+15551234567","provider":" ","providerAgentId":"agent_123"}`, status: 400},
-		{name: "unknown provider", body: `{"callId":"` + callID + `","to":"+15551234567","provider":"unknown","providerAgentId":"agent_123"}`, status: 400},
-		{name: "missing provider agent ID", body: `{"callId":"` + callID + `","to":"+15551234567","provider":"cartesia"}`, status: 400},
-		{name: "blank provider agent ID", body: `{"callId":"` + callID + `","to":"+15551234567","provider":"cartesia","providerAgentId":" "}`, status: 400},
-		{name: "unknown field", body: `{"callId":"` + callID + `","to":"+15551234567","carrier":"telnyx"}`, status: 400},
-		{name: "trailing JSON", body: `{"callId":"` + callID + `","to":"+15551234567"} {}`, status: 400},
-		{name: "trailing garbage", body: `{"callId":"` + callID + `","to":"+15551234567"} garbage`, status: 400},
+		{name: "numeric number", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":15551234567}`, status: 400},
+		{name: "local number", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"5551234567"}`, status: 400},
+		{name: "zero country code", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+0123456789"}`, status: 400},
+		{name: "long number", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+1234567890123456"}`, status: 400},
+		{name: "number suffix", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567\n"}`, status: 400},
+		{name: "SIP address", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"sip:someone@example.com"}`, status: 400},
+		{name: "missing provider", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567","providerAgentId":"agent_123"}`, status: 400},
+		{name: "blank provider", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567","provider":" ","providerAgentId":"agent_123"}`, status: 400},
+		{name: "unknown provider", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567","provider":"unknown","providerAgentId":"agent_123"}`, status: 400},
+		{name: "missing provider agent ID", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567","provider":"cartesia"}`, status: 400},
+		{name: "blank provider agent ID", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567","provider":"cartesia","providerAgentId":" "}`, status: 400},
+		{name: "unknown field", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567","extra":true}`, status: 400},
+		{name: "trailing JSON", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567"} {}`, status: 400},
+		{name: "trailing garbage", body: `{"callId":"` + callID + `","from":"+15550000000","carrier":"twilio","to":"+15551234567"} garbage`, status: 400},
 		{name: "large body", body: `{"to":"` + strings.Repeat("1", 5000) + `"}`, status: 413},
 	} {
 		t.Run(test.name, func(t *testing.T) {

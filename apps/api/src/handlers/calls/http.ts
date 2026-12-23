@@ -25,6 +25,9 @@ import { log } from "../../lib/logs/index.ts";
 // Constants
 // TODO: Delete when Corbyn AI is live
 const ALLOWED_PHONE_NUMBER = "+19452412002";
+// TODO: Delete when Corbyn AI is live
+const PHONE_NUMBER = "+16692011081";
+const CARRIER = "twilio";
 
 /**
  * createCall handles POST /call, which asks the bridge to call a number.
@@ -92,14 +95,21 @@ export function createCall(bridge: Bridge, database: Database): RequestHandler {
     const callId = randomUUID();
     await database
       .insertInto("calls")
-      .values({ id: callId, direction: "outbound", to: request.to })
+      .values({
+        id: callId,
+        direction: "outbound",
+        from: PHONE_NUMBER,
+        to: request.to,
+      })
       .execute();
 
     // Wait for acceptance without waiting for the conversation
     try {
       await bridge.createCall({
         callId,
+        from: PHONE_NUMBER,
         to: request.to,
+        carrier: CARRIER,
         provider: agent.provider,
         providerAgentId: agent.providerAgentId,
       });

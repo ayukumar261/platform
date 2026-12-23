@@ -71,24 +71,23 @@ func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) e
 	return b.talk(ctx, call, recorder)
 }
 
-// Dial calls a number through a carrier, connects the requested agent, and
-// returns when the call ends. It publishes the call's events along the way.
+// Dial calls a number through the requested carrier, connects the requested
+// agent, and returns when the call ends. It publishes the call's events along the way.
 //
 // Parameters:
 //   - ctx: hangs up early if it is cancelled
-//   - carrier: the carrier to call through, such as "telnyx"
-//   - request: the accepted room, destination number, and agent
+//   - request: the accepted room, numbers, carrier, and agent
 //
 // Returns:
 //   - nil when the call ends normally
 //   - an error if the carrier is unknown, or the call fails
-func (b *Bridge) Dial(ctx context.Context, carrier string, request outbound.Request) error {
+func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 	recorder := b.newRecorder(telephony.CallID(request.RoomName), request.ProviderAgentID)
-	recorder.PublishCallStarted(callsv1.Direction_DIRECTION_OUTBOUND, outbound.PhoneNumber, request.To)
+	recorder.PublishCallStarted(callsv1.Direction_DIRECTION_OUTBOUND, request.From, request.To)
 
-	trunkID, ok := b.trunkIDs[carrier]
+	trunkID, ok := b.trunkIDs[request.Carrier]
 	if !ok {
-		err := fmt.Errorf("unknown carrier %q", carrier)
+		err := fmt.Errorf("unknown carrier %q", request.Carrier)
 		recorder.PublishCallFailed(err)
 		return err
 	}
@@ -97,6 +96,7 @@ func (b *Bridge) Dial(ctx context.Context, carrier string, request outbound.Requ
 	setup, cancel := context.WithTimeout(ctx, time.Minute)
 	call, err := b.calls.DialOutbound(setup, telephony.OutboundRequest{
 		TrunkID:  trunkID,
+		From:     request.From,
 		To:       request.To,
 		RoomName: request.RoomName,
 	})
