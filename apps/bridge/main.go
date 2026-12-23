@@ -128,6 +128,13 @@ func main() {
 		})
 	}
 
+	// Dial queued call requests
+	consumer, err := outbound.NewConsumer(configuration.NATSURL, dial)
+	if err != nil {
+		fatal("Connect to NATS failed", err)
+	}
+	calls.Go(func() { consumer.Run(running) })
+
 	// Route every method to each endpoint, which rejects the wrong ones itself
 	keys := auth.NewSimpleKeyProvider(configuration.LiveKitAPIKey, configuration.LiveKitAPISecret)
 	routes := http.NewServeMux()
