@@ -24,8 +24,8 @@ const (
 var roomNamespace = uuid.MustParse("cbcadc8e-429a-4ca1-bd3b-2b30cbc118e0")
 
 type Service interface {
-	DialOutbound(ctx context.Context, request OutboundRequest) (Call, error)
-	AttachInbound(ctx context.Context, request InboundRequest) (Call, error)
+	Dial(ctx context.Context, request OutboundRequest) (Call, error)
+	Attach(ctx context.Context, request InboundRequest) (Call, error)
 }
 
 type OutboundRequest struct {
@@ -63,7 +63,7 @@ type Audio interface {
 }
 
 type Info struct {
-	ID                    string
+	SIPCallID             string
 	Direction             Direction
 	From                  string
 	To                    string

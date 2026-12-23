@@ -60,7 +60,7 @@ func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) e
 
 	// Join the call, giving up if it takes too long
 	setup, cancel := context.WithTimeout(ctx, 10*time.Second)
-	call, err := b.calls.AttachInbound(setup, request)
+	call, err := b.calls.Attach(setup, request)
 	cancel()
 	if err != nil {
 		err = fmt.Errorf("attach inbound call: %w", err)
@@ -94,7 +94,7 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 
 	// Call the number from a new room, giving up if nobody answers in time
 	setup, cancel := context.WithTimeout(ctx, time.Minute)
-	call, err := b.calls.DialOutbound(setup, telephony.OutboundRequest{
+	call, err := b.calls.Dial(setup, telephony.OutboundRequest{
 		TrunkID:  trunkID,
 		From:     request.From,
 		To:       request.To,
@@ -124,7 +124,7 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 //   - an error if the agent or the call fails
 func (b *Bridge) talk(ctx context.Context, call telephony.Call, recorder *recorder) error {
 	recorder.info = call.Info()
-	recorder.PublishCallAnswered(recorder.info.ID)
+	recorder.PublishCallAnswered(recorder.info.SIPCallID)
 	recorder.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP)
 
 	endedBy, err := relay.Connect(ctx, call, b.agents, recorder.agentID, recorder)

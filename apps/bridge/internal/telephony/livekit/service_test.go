@@ -27,9 +27,9 @@ import (
 
 // Constants
 const (
-	testCallID   = "SCL_test"
-	testRoomName = "call_test"
-	testPhone    = "sip-caller"
+	testSIPCallID = "SCL_test"
+	testRoomName  = "call_test"
+	testPhone     = "sip-caller"
 )
 
 type fakeLiveKit struct {
@@ -72,7 +72,7 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			twirpError(f.t, w, http.StatusServiceUnavailable, "unavailable")
 			return
 		}
-		response = &livekit.SIPParticipantInfo{SipCallId: testCallID}
+		response = &livekit.SIPParticipantInfo{SipCallId: testSIPCallID}
 	case "/twirp/livekit.RoomService/GetParticipant":
 		if f.participantFails {
 			twirpError(f.t, w, http.StatusServiceUnavailable, "unavailable")
@@ -217,7 +217,7 @@ func phoneParticipant() *livekit.ParticipantInfo {
 		Identity: testPhone,
 		Kind:     livekit.ParticipantInfo_SIP,
 		Attributes: map[string]string{
-			livekit.AttrSIPCallID: testCallID,
+			livekit.AttrSIPCallID: testSIPCallID,
 		},
 	}
 }
@@ -253,10 +253,10 @@ func testService(t *testing.T, fake *fakeLiveKit, media *fakeMedia) *Service {
 //
 // Returns:
 //   - the answered call
-//   - the error from DialOutbound
+//   - the error from Dial
 func dial(t *testing.T, service *Service) (telephony.Call, error) {
 	t.Helper()
-	return service.DialOutbound(t.Context(), telephony.OutboundRequest{
+	return service.Dial(t.Context(), telephony.OutboundRequest{
 		TrunkID:  "ST_test",
 		From:     "+15550000001",
 		To:       "+15550000003",
@@ -264,7 +264,7 @@ func dial(t *testing.T, service *Service) (telephony.Call, error) {
 	})
 }
 
-func TestDialOutboundPlacesCall(t *testing.T) {
+func TestDialPlacesCall(t *testing.T) {
 	fake := &fakeLiveKit{}
 	call, err := dial(t, testService(t, fake, &fakeMedia{}))
 	if err != nil {
@@ -286,12 +286,12 @@ func TestDialOutboundPlacesCall(t *testing.T) {
 	}
 
 	info := call.Info()
-	if info.ID != testCallID || info.Direction != telephony.Outbound {
+	if info.SIPCallID != testSIPCallID || info.Direction != telephony.Outbound {
 		t.Errorf("unexpected call info: %+v", info)
 	}
 }
 
-func TestDialOutboundHangsUpWhenDialFails(t *testing.T) {
+func TestDialHangsUpWhenDialFails(t *testing.T) {
 	fake := &fakeLiveKit{dialFails: true}
 	media := &fakeMedia{}
 	if _, err := dial(t, testService(t, fake, media)); err == nil {
@@ -306,7 +306,7 @@ func TestDialOutboundHangsUpWhenDialFails(t *testing.T) {
 	}
 }
 
-func TestDialOutboundHangsUpWhenAudioFails(t *testing.T) {
+func TestDialHangsUpWhenAudioFails(t *testing.T) {
 	fake := &fakeLiveKit{}
 	media := &fakeMedia{readyErr: errors.New("no audio")}
 	if _, err := dial(t, testService(t, fake, media)); err == nil {
@@ -321,7 +321,7 @@ func TestDialOutboundHangsUpWhenAudioFails(t *testing.T) {
 	}
 }
 
-func TestDialOutboundSkipsDialWhenJoinFails(t *testing.T) {
+func TestDialSkipsDialWhenJoinFails(t *testing.T) {
 	fake := &fakeLiveKit{}
 	service := testService(t, fake, &fakeMedia{})
 	service.join = func(context.Context, string, map[callsv1.ParticipantKind]string) (transport, error) {
@@ -337,7 +337,7 @@ func TestDialOutboundSkipsDialWhenJoinFails(t *testing.T) {
 	}
 }
 
-func TestDialOutboundHangsUpWhenTheAttemptHasExpired(t *testing.T) {
+func TestDialHangsUpWhenTheAttemptHasExpired(t *testing.T) {
 	fake := &fakeLiveKit{}
 	media := &fakeMedia{}
 	service := testService(t, fake, media)
@@ -346,7 +346,7 @@ func TestDialOutboundHangsUpWhenTheAttemptHasExpired(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := service.DialOutbound(ctx, telephony.OutboundRequest{TrunkID: "ST_test", To: "+15550000003", RoomName: testRoomName})
+	_, err := service.Dial(ctx, telephony.OutboundRequest{TrunkID: "ST_test", To: "+15550000003", RoomName: testRoomName})
 	if err == nil {
 		t.Fatal("expected a dial error")
 	}
@@ -359,7 +359,7 @@ func TestDialOutboundHangsUpWhenTheAttemptHasExpired(t *testing.T) {
 	}
 }
 
-func TestAttachInboundDescribesCall(t *testing.T) {
+func TestAttachDescribesCall(t *testing.T) {
 	fake := &fakeLiveKit{participant: phoneParticipant()}
 	media := &fakeMedia{}
 	service := testService(t, fake, media)
@@ -371,7 +371,7 @@ func TestAttachInboundDescribesCall(t *testing.T) {
 		return media, nil
 	}
 
-	call, err := service.AttachInbound(t.Context(), telephony.InboundRequest{
+	call, err := service.Attach(t.Context(), telephony.InboundRequest{
 		From:                "+15550000001",
 		To:                  "+15550000002",
 		RoomName:            testRoomName,
@@ -383,7 +383,7 @@ func TestAttachInboundDescribesCall(t *testing.T) {
 
 	agentIdentity := identities[callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT]
 	expected := telephony.Info{
-		ID:        testCallID,
+		SIPCallID: testSIPCallID,
 		Direction: telephony.Inbound,
 		From:      "+15550000001",
 		To:        "+15550000002",
@@ -404,11 +404,11 @@ func TestAttachInboundDescribesCall(t *testing.T) {
 	}
 }
 
-func TestAttachInboundHangsUpWhenParticipantLookupFails(t *testing.T) {
+func TestAttachHangsUpWhenParticipantLookupFails(t *testing.T) {
 	fake := &fakeLiveKit{participantFails: true}
 	service := testService(t, fake, &fakeMedia{})
 
-	_, err := service.AttachInbound(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
 	if err == nil {
 		t.Fatal("expected a participant error")
 	}
@@ -418,14 +418,14 @@ func TestAttachInboundHangsUpWhenParticipantLookupFails(t *testing.T) {
 	}
 }
 
-func TestAttachInboundHangsUpWhenJoinFails(t *testing.T) {
+func TestAttachHangsUpWhenJoinFails(t *testing.T) {
 	fake := &fakeLiveKit{participant: phoneParticipant()}
 	service := testService(t, fake, &fakeMedia{})
 	service.join = func(context.Context, string, map[callsv1.ParticipantKind]string) (transport, error) {
 		return nil, errors.New("join failed")
 	}
 
-	_, err := service.AttachInbound(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
 	if err == nil {
 		t.Fatal("expected a join error")
 	}
@@ -435,12 +435,12 @@ func TestAttachInboundHangsUpWhenJoinFails(t *testing.T) {
 	}
 }
 
-func TestAttachInboundHangsUpWhenAudioFails(t *testing.T) {
+func TestAttachHangsUpWhenAudioFails(t *testing.T) {
 	fake := &fakeLiveKit{participant: phoneParticipant()}
 	media := &fakeMedia{readyErr: errors.New("no audio")}
 	service := testService(t, fake, media)
 
-	_, err := service.AttachInbound(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
 	if err == nil {
 		t.Fatal("expected an audio error")
 	}
@@ -453,12 +453,12 @@ func TestAttachInboundHangsUpWhenAudioFails(t *testing.T) {
 	}
 }
 
-func TestAttachInboundRejectsNonPhoneParticipant(t *testing.T) {
+func TestAttachRejectsNonPhoneParticipant(t *testing.T) {
 	participant := phoneParticipant()
 	participant.Kind = livekit.ParticipantInfo_STANDARD
 	service := testService(t, &fakeLiveKit{participant: participant}, &fakeMedia{})
 
-	_, err := service.AttachInbound(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
 	if err == nil || !strings.Contains(err.Error(), "not a phone call") {
 		t.Fatalf("expected a not-a-phone error, got %v", err)
 	}
@@ -534,7 +534,7 @@ func TestEndSucceedsWhenPhoneAlreadyLeft(t *testing.T) {
 	}
 }
 
-func TestAttachInboundHangsUpWhenTheAttemptHasExpired(t *testing.T) {
+func TestAttachHangsUpWhenTheAttemptHasExpired(t *testing.T) {
 	fake := &fakeLiveKit{participant: phoneParticipant()}
 	service := testService(t, fake, &fakeMedia{})
 
@@ -542,7 +542,7 @@ func TestAttachInboundHangsUpWhenTheAttemptHasExpired(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := service.AttachInbound(ctx, telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(ctx, telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
 	if err == nil {
 		t.Fatal("expected a participant error")
 	}

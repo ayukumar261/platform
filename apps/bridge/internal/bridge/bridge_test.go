@@ -37,7 +37,7 @@ type fakeCalls struct {
 	attach func(context.Context, telephony.InboundRequest) (telephony.Call, error)
 }
 
-// DialOutbound passes the request to dial.
+// Dial passes the request to dial.
 //
 // Parameters:
 //   - ctx: passed to dial
@@ -46,11 +46,11 @@ type fakeCalls struct {
 // Returns:
 //   - the call from dial
 //   - the error from dial
-func (s fakeCalls) DialOutbound(ctx context.Context, request telephony.OutboundRequest) (telephony.Call, error) {
+func (s fakeCalls) Dial(ctx context.Context, request telephony.OutboundRequest) (telephony.Call, error) {
 	return s.dial(ctx, request)
 }
 
-// AttachInbound passes the request to attach.
+// Attach passes the request to attach.
 //
 // Parameters:
 //   - ctx: passed to attach
@@ -59,7 +59,7 @@ func (s fakeCalls) DialOutbound(ctx context.Context, request telephony.OutboundR
 // Returns:
 //   - the call from attach
 //   - the error from attach
-func (s fakeCalls) AttachInbound(ctx context.Context, request telephony.InboundRequest) (telephony.Call, error) {
+func (s fakeCalls) Attach(ctx context.Context, request telephony.InboundRequest) (telephony.Call, error) {
 	return s.attach(ctx, request)
 }
 
@@ -94,7 +94,7 @@ type fakeCall struct {
 // Returns:
 //   - the call's details
 func (fakeCall) Info() telephony.Info {
-	return telephony.Info{ID: testSIPCallID, ParticipantIdentities: map[callsv1.ParticipantKind]string{
+	return telephony.Info{SIPCallID: testSIPCallID, ParticipantIdentities: map[callsv1.ParticipantKind]string{
 		callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testPhone,
 		callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: testAgent,
 	}}
