@@ -16,24 +16,22 @@ import {
   type QueryResult,
 } from "kysely";
 
+// Call Requests
+import { Provider } from "@repo/proto/calls/v1/events";
+import { Carrier } from "@repo/proto/calls/v1/requests";
+
 // Clients
 import type { Database } from "../../clients/database.ts";
 import type { DB } from "../../clients/database.types.ts";
+import type { CallRequest } from "../../clients/nats.ts";
 
 // App
-import { createApp, loadConfiguration } from "../../index.ts";
+import { createApp } from "../../index.ts";
 
 // Errors
 import { ServiceUnavailableError } from "../../lib/errors/index.ts";
 
 // Constants
-const TEST_ENVIRONMENT = {
-  API_PORT: "3000",
-  BRIDGE_API_TOKEN: "test-bridge-token",
-  BRIDGE_URL: "http://127.0.0.1:8080",
-  DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
-  NATS_URL: "nats://127.0.0.1:4222",
-};
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ALLOWED_PHONE_NUMBER = "+19452412002";
 const PHONE_NUMBER = "+16692011081";
@@ -120,38 +118,16 @@ function postCall(
   });
 }
 
-test("POST /call accepts the allowed number without a caller token and authenticates to the bridge", async (t) => {
-  const requests: {
-    method?: string;
-    path?: string;
-    authorization?: string;
-    body: unknown;
-  }[] = [];
+test("POST /call saves the call, queues it, and returns its ID", async (t) => {
   const { database, queries } = fakeDatabase([STORED_AGENT]);
-  let savedBeforeDialing = false;
-
-  // Record bridge requests without contacting a phone carrier
-  const bridgeURL = await listen(t, async (req, res) => {
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(Buffer.from(chunk));
-    requests.push({
-      method: req.method,
-      path: req.url,
-      authorization: req.headers.authorization,
-      body: JSON.parse(Buffer.concat(chunks).toString()),
-    });
-    savedBeforeDialing = queries.some(({ sql }) => sql.startsWith("insert"));
-    res.writeHead(202);
-    res.end();
-  });
-
-  // Connect the real API and bridge client to the local substitute
+  const requests: CallRequest[] = [];
+  let savedBeforeQueueing = false;
   const url = await listen(
     t,
-    createApp(
-      loadConfiguration({ ...TEST_ENVIRONMENT, BRIDGE_URL: bridgeURL }),
-      database,
-    ),
+    createApp(database, async (request) => {
+      savedBeforeQueueing = queries.some(({ sql }) => sql.startsWith("insert"));
+      requests.push(request);
+    }),
   );
   const response = await postCall(
     url,
@@ -162,20 +138,15 @@ test("POST /call accepts the allowed number without a caller token and authentic
   const { callId, ...rest } = (await response.json()) as { callId: string };
   assert.match(callId, UUID);
   assert.deepEqual(rest, {});
-  assert.ok(savedBeforeDialing);
+  assert.ok(savedBeforeQueueing);
   assert.deepEqual(requests, [
     {
-      method: "POST",
-      path: "/call",
-      authorization: `Bearer ${TEST_ENVIRONMENT.BRIDGE_API_TOKEN}`,
-      body: {
-        callId,
-        from: PHONE_NUMBER,
-        to: ALLOWED_PHONE_NUMBER,
-        carrier: "twilio",
-        provider: "cartesia",
-        providerAgentId: "agent_123",
-      },
+      callId,
+      from: PHONE_NUMBER,
+      to: ALLOWED_PHONE_NUMBER,
+      carrier: Carrier.TWILIO,
+      provider: Provider.CARTESIA,
+      providerAgentId: "agent_123",
     },
   ]);
   assert.deepEqual(
@@ -193,67 +164,45 @@ test("POST /call accepts the allowed number without a caller token and authentic
   );
 });
 
-test("POST /call marks the call as failed only when it certainly did not start", async (t) => {
-  for (const { code, failed } of [
-    { code: "bridge_unavailable", failed: true },
-    { code: "call_not_confirmed", failed: false },
-  ]) {
-    const { database, queries } = fakeDatabase([STORED_AGENT]);
-    const url = await listen(
-      t,
-      createApp(loadConfiguration(TEST_ENVIRONMENT), database, {
-        async createCall() {
-          throw new ServiceUnavailableError({ code, message: "Test failure." });
-        },
-      }),
-    );
-    const response = await postCall(
-      url,
-      JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
-    );
-    assert.equal(response.status, 503, code);
-
-    // Check that the failure lands on the call that was saved
-    const saved = queries.find(({ sql }) => sql.startsWith("insert"));
-    const update = queries.find(({ sql }) => sql.startsWith("update"));
-    assert.equal(update !== undefined, failed, code);
-    if (update) {
-      const [endedAt, ...parameters] = update.parameters;
-      assert.ok(endedAt instanceof Date);
-      assert.deepEqual(parameters, [
-        code,
-        "Test failure.",
-        saved?.parameters[0],
-      ]);
-    }
-  }
-});
-
-test("POST /call does not contact the bridge when the call cannot be saved", async (t) => {
-  const createCall = t.mock.fn(async () => {});
-  const { database } = fakeDatabase([STORED_AGENT]);
-  t.mock.method(database, "insertInto", () => {
-    throw new Error("The database is unavailable");
-  });
+test("POST /call leaves the call queued when NATS does not confirm it", async (t) => {
+  const { database, queries } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
+    createApp(database, async () => {
+      throw new ServiceUnavailableError({
+        code: "nats_unavailable",
+        message: "Test failure.",
+      });
+    }),
   );
   const response = await postCall(
     url,
     JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
   );
-  assert.equal(response.status, 500);
-  assert.equal(createCall.mock.callCount(), 0);
+
+  assert.equal(response.status, 503);
+  assert.ok(!queries.some(({ sql }) => sql.startsWith("update")));
 });
 
-test("POST /call rejects an unknown agentId with HTTP 404 before contacting the bridge", async (t) => {
-  const createCall = t.mock.fn(async () => {});
-  const { database } = fakeDatabase([]);
-  const url = await listen(
-    t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
+test("POST /call does not queue a call that cannot be saved", async (t) => {
+  const publish = t.mock.fn(async () => {});
+  const { database } = fakeDatabase([STORED_AGENT]);
+  t.mock.method(database, "insertInto", () => {
+    throw new Error("The database is unavailable");
+  });
+  const url = await listen(t, createApp(database, publish));
+  const response = await postCall(
+    url,
+    JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
   );
+  assert.equal(response.status, 500);
+  assert.equal(publish.mock.callCount(), 0);
+});
+
+test("POST /call rejects an unknown agentId with HTTP 404 before queueing it", async (t) => {
+  const publish = t.mock.fn(async () => {});
+  const { database } = fakeDatabase([]);
+  const url = await listen(t, createApp(database, publish));
   const response = await postCall(
     url,
     JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
@@ -266,16 +215,13 @@ test("POST /call rejects an unknown agentId with HTTP 404 before contacting the 
       message: "No agent exists with this agentId.",
     },
   });
-  assert.equal(createCall.mock.callCount(), 0);
+  assert.equal(publish.mock.callCount(), 0);
 });
 
-test("POST /call rejects other destination numbers with HTTP 403 before contacting the bridge", async (t) => {
-  const createCall = t.mock.fn(async () => {});
+test("POST /call rejects other destination numbers with HTTP 403 before queueing it", async (t) => {
+  const publish = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
-  const url = await listen(
-    t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
-  );
+  const url = await listen(t, createApp(database, publish));
 
   // Check numbers that are close to the allowed number
   for (const to of [
@@ -296,16 +242,13 @@ test("POST /call rejects other destination numbers with HTTP 403 before contacti
       },
     });
   }
-  assert.equal(createCall.mock.callCount(), 0);
+  assert.equal(publish.mock.callCount(), 0);
 });
 
-test("POST /call rejects invalid input with HTTP 400 before contacting the bridge", async (t) => {
-  const createCall = t.mock.fn(async () => {});
+test("POST /call rejects invalid input with HTTP 400 before queueing it", async (t) => {
+  const publish = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
-  const url = await listen(
-    t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
-  );
+  const url = await listen(t, createApp(database, publish));
 
   // Check empty bodies, malformed JSON, and a schema validation failure
   for (const scenario of [
@@ -321,16 +264,13 @@ test("POST /call rejects invalid input with HTTP 400 before contacting the bridg
     assert.deepEqual(Object.keys(result.error).sort(), ["code", "message"]);
     assert.equal(result.error.code, scenario.code, scenario.body);
   }
-  assert.equal(createCall.mock.callCount(), 0);
+  assert.equal(publish.mock.callCount(), 0);
 });
 
-test("POST /call rejects oversized and unsupported bodies before contacting the bridge", async (t) => {
-  const createCall = t.mock.fn(async () => {});
+test("POST /call rejects oversized and unsupported bodies before queueing it", async (t) => {
+  const publish = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
-  const url = await listen(
-    t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
-  );
+  const url = await listen(t, createApp(database, publish));
 
   const scenarios: {
     body: string;
@@ -369,5 +309,5 @@ test("POST /call rejects oversized and unsupported bodies before contacting the 
     const result = (await response.json()) as { error: { code: string } };
     assert.equal(result.error.code, scenario.code);
   }
-  assert.equal(createCall.mock.callCount(), 0);
+  assert.equal(publish.mock.callCount(), 0);
 });

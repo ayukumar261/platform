@@ -147,8 +147,6 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
-      bridge:
-        condition: service_started
       nats:
         condition: service_healthy
       atlas:

@@ -19,6 +19,7 @@ import {
 // Clients
 import type { Database } from "./clients/database.ts";
 import type { DB } from "./clients/database.types.ts";
+import { callRequestPublisher } from "./clients/nats.ts";
 
 // App
 import { createApp, loadConfiguration } from "./index.ts";
@@ -131,12 +132,9 @@ function captureLogs(t: TestContext): () => Record<string, unknown>[] {
 }
 
 test("health probes need no token and unknown routes return JSON", async (t) => {
-  const createCall = t.mock.fn(async () => {});
+  const publish = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
-  const url = await listen(
-    t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
-  );
+  const url = await listen(t, createApp(database, publish));
   const health = await fetch(`${url}/health`);
   assert.equal(health.status, 200);
   assert.deepEqual(await health.json(), { status: "ok" });
@@ -148,20 +146,18 @@ test("health probes need no token and unknown routes return JSON", async (t) => 
       message: "The requested endpoint does not exist.",
     },
   });
-  assert.equal(createCall.mock.callCount(), 0);
+  assert.equal(publish.mock.callCount(), 0);
 });
 
 test("named errors expose only their safe fields", async (t) => {
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, {
-      async createCall() {
-        throw new ForbiddenError({
-          code: "call_not_allowed",
-          message: "This call is not permitted.",
-        });
-      },
+    createApp(database, async () => {
+      throw new ForbiddenError({
+        code: "call_not_allowed",
+        message: "This call is not permitted.",
+      });
     }),
   );
   const response = await postCall(
@@ -178,10 +174,8 @@ test("the wrong method on a known endpoint gets 405 with Allow", async (t) => {
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, {
-      async createCall() {
-        throw new Error("The bridge must not be called");
-      },
+    createApp(database, async () => {
+      throw new Error("No call must be queued");
     }),
   );
   for (const path of ["/call", "/agents"]) {
@@ -202,10 +196,8 @@ test("a rejected request is logged as a warning without its body", async (t) => 
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, {
-      async createCall() {
-        throw new Error("The bridge must not be called");
-      },
+    createApp(database, async () => {
+      throw new Error("No call must be queued");
     }),
   );
   const response = await postCall(
@@ -228,10 +220,8 @@ test("unexpected errors receive a generic 500 without leaking their details", as
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, {
-      async createCall() {
-        throw Object.assign(new Error("private-secret"), { status: 400 });
-      },
+    createApp(database, async () => {
+      throw Object.assign(new Error("private-secret"), { status: 400 });
     }),
   );
   const response = await postCall(
@@ -356,17 +346,18 @@ test("configuration rejects malformed ports, URLs, and tokens", () => {
   );
 });
 
-test("a call we could not confirm names the transport failure under it", async (t) => {
+test("a call we could not confirm names the NATS failure under it", async (t) => {
   const logs = captureLogs(t);
   const { database } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
     createApp(
-      loadConfiguration({
-        ...TEST_ENVIRONMENT,
-        BRIDGE_URL: "http://127.0.0.1:65534",
-      }),
       database,
+      callRequestPublisher({
+        async publish() {
+          throw new TypeError("private-detail");
+        },
+      }),
     ),
   );
   const response = await postCall(
@@ -375,22 +366,18 @@ test("a call we could not confirm names the transport failure under it", async (
   );
   assert.equal(response.status, 503);
 
-  // Check that the cause tells a refused connection from a timeout
+  // Check that the log names the cause without its message
   const [entry] = logs();
-  assert.equal(entry?.code, "bridge_unavailable");
-  const logged = JSON.stringify(entry?.causes);
-  assert.ok(logged.includes('"name":"TypeError"'));
-  assert.ok(logged.includes('"code":"ECONNREFUSED"'));
+  assert.equal(entry?.code, "nats_unavailable");
+  assert.deepEqual(entry?.causes, [{ name: "TypeError" }]);
+  assert.ok(!JSON.stringify(entry).includes("private-detail"));
 });
 
 test("an accepted call records its agent and call ID without the number", async (t) => {
   const logs = captureLogs(t);
-  const createCall = t.mock.fn(async () => {});
+  const publish = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
-  const url = await listen(
-    t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database, { createCall }),
-  );
+  const url = await listen(t, createApp(database, publish));
   const response = await postCall(
     url,
     JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),

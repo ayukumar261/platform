@@ -21,16 +21,9 @@ import type { Database } from "../../clients/database.ts";
 import type { DB } from "../../clients/database.types.ts";
 
 // App
-import { createApp, loadConfiguration } from "../../index.ts";
+import { createApp } from "../../index.ts";
 
 // Constants
-const TEST_ENVIRONMENT = {
-  API_PORT: "3000",
-  BRIDGE_API_TOKEN: "test-bridge-token",
-  BRIDGE_URL: "http://127.0.0.1:8080",
-  DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5432/postgres",
-  NATS_URL: "nats://127.0.0.1:4222",
-};
 const AGENT = {
   name: "Support",
   provider: "cartesia",
@@ -129,7 +122,7 @@ test("POST /agents stores the agent and returns it with HTTP 201", async (t) => 
   const { database, queries } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database),
+    createApp(database, async () => {}),
   );
   const response = await postAgent(url, JSON.stringify(AGENT));
 
@@ -157,7 +150,7 @@ test("POST /agents rejects an already registered provider agent ID with HTTP 409
   const { database } = fakeDatabase([]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database),
+    createApp(database, async () => {}),
   );
   const response = await postAgent(url, JSON.stringify(AGENT));
 
@@ -174,7 +167,7 @@ test("POST /agents rejects invalid input with HTTP 400 before querying", async (
   const { database, queries } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database),
+    createApp(database, async () => {}),
   );
 
   // Check empty bodies, malformed JSON, and a schema validation failure
@@ -198,7 +191,7 @@ test("POST /agents rejects oversized and unsupported bodies before querying", as
   const { database, queries } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
-    createApp(loadConfiguration(TEST_ENVIRONMENT), database),
+    createApp(database, async () => {}),
   );
 
   const scenarios: {

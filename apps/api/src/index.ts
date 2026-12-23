@@ -5,12 +5,15 @@ import process from "node:process";
 import express from "express";
 
 // NATS
+import { jetstream } from "@nats-io/jetstream";
 import { connect } from "@nats-io/transport-node";
 
 // Clients
-import { BridgeClient } from "./clients/bridge.ts";
-import type { Bridge } from "./clients/bridge.types.ts";
 import { createDatabase, type Database } from "./clients/database.ts";
+import {
+  callRequestPublisher,
+  type PublishCallRequest,
+} from "./clients/nats.ts";
 
 // Handlers
 import { createAgent } from "./handlers/agents/http.ts";
@@ -49,7 +52,7 @@ async function main(): Promise<void> {
     maxReconnectAttempts: -1,
   });
 
-  const app = createApp(configuration, database);
+  const app = createApp(database, callRequestPublisher(jetstream(connection)));
 
   // Start the HTTP server, which reports a port in use to this callback
   const server = app.listen(configuration.port, (error) => {
@@ -172,21 +175,16 @@ export function loadConfiguration(
 /**
  * createApp assembles the API without opening a listening socket.
  *
- * Keeping construction separate from startup lets tests use a local bridge
- * substitute, so checking the API cannot accidentally place a real call.
+ * Keeping construction separate from startup lets tests replace the queue, so
+ * checking the API cannot accidentally place a real call.
  *
- * @param configuration - Validated settings for this process.
- * @param database - The PostgreSQL database that stores agents.
- * @param bridge - An optional bridge substitute for tests.
+ * @param database - The PostgreSQL database that stores agents and calls.
+ * @param publish - Queues a call for the bridge.
  * @returns The configured Express application.
  */
 export function createApp(
-  configuration: Configuration,
   database: Database,
-  bridge: Bridge = new BridgeClient(
-    configuration.bridgeURL,
-    configuration.bridgeApiToken,
-  ),
+  publish: PublishCallRequest,
 ): express.Express {
   const app = express();
   app.disable("x-powered-by");
@@ -200,7 +198,7 @@ export function createApp(
   app.post(
     "/call",
     express.json({ limit: "4kb", inflate: false }),
-    createCall(bridge, database),
+    createCall(database, publish),
   );
 
   // Read agent requests before checking their fields

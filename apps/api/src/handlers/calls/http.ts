@@ -4,14 +4,17 @@ import { randomUUID } from "node:crypto";
 // Express
 import type { RequestHandler } from "express";
 
+// Call Requests
+import { Provider } from "@repo/proto/calls/v1/events";
+import { Carrier } from "@repo/proto/calls/v1/requests";
+
 // Clients
-import type { Bridge } from "../../clients/bridge.types.ts";
 import type { Database } from "../../clients/database.ts";
+import type { PublishCallRequest } from "../../clients/nats.ts";
 
 // Errors
 import {
   ForbiddenError,
-  HttpError,
   NotFoundError,
   UnsupportedMediaTypeError,
 } from "../../lib/errors/index.ts";
@@ -27,32 +30,35 @@ import { log } from "../../lib/logs/index.ts";
 const ALLOWED_PHONE_NUMBER = "+19452412002";
 // TODO: Delete when Corbyn AI is live
 const PHONE_NUMBER = "+16692011081";
-const CARRIER = "twilio";
+const CARRIER = Carrier.TWILIO;
+const PROVIDERS: Record<string, Provider> = { cartesia: Provider.CARTESIA };
 
 /**
- * createCall handles POST /call, which asks the bridge to call a number.
+ * createCall handles POST /call, which queues a call for the bridge.
  *
  * The steps are:
  * 1. Check the body format, destination number, and agent ID.
  * 2. Require the owner's test number as the destination.
  * 3. Find the agent that talks on the call.
  * 4. Save the call under a new ID, before anything can refer to it.
- * 5. Ask the bridge to accept the call and return HTTP 202 with the call ID.
+ * 5. Queue the call in NATS and return HTTP 202 with the call ID.
  *
  * This development endpoint has no caller authentication. Anyone who can
  * reach it can request a call, but only to the number allowed above.
  *
- * Acceptance means the bridge scheduled the work in memory. It does not mean
- * the phone answered, and pending work does not survive a bridge restart.
- * A saved call without a start time is queued. It is marked as failed if the
- * bridge certainly did not start it, and stays queued if that is unknown.
+ * Acceptance means NATS stored the request, which outlives a bridge restart.
+ * It does not mean the phone answered. A saved call without a start time is
+ * queued, and it stays queued if NATS does not confirm the request.
  * The "Call accepted" log and the bridge's later call logs share one call_id.
  *
- * @param bridge - The client that sends requests to the Go bridge.
- * @param database - The PostgreSQL database that stores agents.
+ * @param database - The PostgreSQL database that stores agents and calls.
+ * @param publish - Queues a call for the bridge.
  * @returns An Express handler whose errors reach the shared error middleware.
  */
-export function createCall(bridge: Bridge, database: Database): RequestHandler {
+export function createCall(
+  database: Database,
+  publish: PublishCallRequest,
+): RequestHandler {
   return async (req, res) => {
     // Require a JSON request body
     const contentType = req
@@ -67,7 +73,7 @@ export function createCall(bridge: Bridge, database: Database): RequestHandler {
       });
     }
 
-    // Validate the destination and agent ID before contacting the bridge
+    // Validate the destination and agent ID
     const request = parseCreateCallRequest(req.body);
 
     // Limit test calls to the owner's phone
@@ -78,7 +84,7 @@ export function createCall(bridge: Bridge, database: Database): RequestHandler {
       });
     }
 
-    // Find the agent before contacting the bridge
+    // Find the agent
     const agent = await database
       .selectFrom("agents")
       .select(["provider", "providerAgentId"])
@@ -103,31 +109,15 @@ export function createCall(bridge: Bridge, database: Database): RequestHandler {
       })
       .execute();
 
-    // Wait for acceptance without waiting for the conversation
-    try {
-      await bridge.createCall({
-        callId,
-        from: PHONE_NUMBER,
-        to: request.to,
-        carrier: CARRIER,
-        provider: agent.provider,
-        providerAgentId: agent.providerAgentId,
-      });
-    } catch (error) {
-      // Mark the call as failed
-      if (error instanceof HttpError && error.code !== "call_not_confirmed") {
-        await database
-          .updateTable("calls")
-          .set({
-            endedAt: new Date(),
-            failureCode: error.code,
-            failureMessage: error.message,
-          })
-          .where("id", "=", callId)
-          .execute();
-      }
-      throw error;
-    }
+    // Queue the call
+    await publish({
+      callId,
+      from: PHONE_NUMBER,
+      to: request.to,
+      carrier: CARRIER,
+      provider: PROVIDERS[agent.provider],
+      providerAgentId: agent.providerAgentId,
+    });
     log.info("Call accepted", {
       call_id: callId,
       agent_id: request.agentId,
