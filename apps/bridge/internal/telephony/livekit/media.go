@@ -16,9 +16,6 @@ import (
 	// Call Events
 	callsv1 "proto/gen/go/calls/v1"
 
-	// UUID
-	"github.com/google/uuid"
-
 	// LiveKit
 	"github.com/livekit/media-sdk"
 	"github.com/livekit/protocol/livekit"
@@ -60,15 +57,15 @@ type connection struct {
 //   - apiKey: the LiveKit API key
 //   - apiSecret: the LiveKit API secret
 //   - roomName: the room that carries the call
-//   - phoneIdentity: the phone participant, who may join after the agent
+//   - identities: the agent to join as, and the phone, who may join later
 //   - publish: queues each digit that the phone presses
 //
 // Returns:
 //   - the connection; WaitReady reports when the phone can hear the agent
 //   - an error if the agent cannot join the room or publish its audio
-func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName, phoneIdentity string, publish events.Publish) (transport, error) {
+func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName string, identities map[callsv1.ParticipantKind]string, publish events.Publish) (transport, error) {
 	c := &connection{
-		phone: phoneIdentity,
+		phone: identities[callsv1.ParticipantKind_PARTICIPANT_KIND_SIP],
 		input: make(audioInput, 10),
 		ready: make(chan struct{}),
 		done:  make(chan struct{}),
@@ -84,7 +81,7 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName, phoneIdenti
 	// Follow the phone's audio, its digits, and the call's end
 	callback := lksdk.NewRoomCallback()
 	callback.OnTrackSubscribed = c.listen
-	callback.OnDataPacket = publishDTMF(telephony.CallID(roomName), phoneIdentity, publish)
+	callback.OnDataPacket = publishDTMF(telephony.CallID(roomName), c.phone, publish)
 	callback.OnLocalTrackSubscribed = func(*lksdk.LocalTrackPublication, *lksdk.LocalParticipant) {
 		c.readyOnce.Do(func() { close(c.ready) })
 	}
@@ -103,7 +100,7 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName, phoneIdenti
 		APIKey:              apiKey,
 		APISecret:           apiSecret,
 		RoomName:            roomName,
-		ParticipantIdentity: telephony.AgentIdentityPrefix + uuid.NewString(),
+		ParticipantIdentity: identities[callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT],
 	})
 	if err != nil {
 		output.Close()

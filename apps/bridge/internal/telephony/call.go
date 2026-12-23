@@ -5,6 +5,9 @@ import (
 	"context"
 	"strings"
 
+	// Call Events
+	callsv1 "proto/gen/go/calls/v1"
+
 	// UUID
 	"github.com/google/uuid"
 )
@@ -61,12 +64,12 @@ type Audio interface {
 }
 
 type Info struct {
-	ID                  string
-	Direction           Direction
-	From                string
-	To                  string
-	RoomName            string
-	ParticipantIdentity string
+	ID                    string
+	Direction             Direction
+	From                  string
+	To                    string
+	RoomName              string
+	ParticipantIdentities map[callsv1.ParticipantKind]string
 }
 
 type Direction string
