@@ -10,16 +10,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	// Internal
 	"bridge/internal/telephony"
-
-	// Call Events
-	callsv1 "proto/gen/go/calls/v1"
-
-	// UUID
-	"github.com/google/uuid"
 
 	// LiveKit
 	"github.com/livekit/protocol/auth"
@@ -28,8 +21,6 @@ import (
 
 	// Protobuf
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Constants
@@ -37,20 +28,15 @@ const (
 	testAPIKey    = "test-api-key"
 	testAPISecret = "test-api-secret"
 	testEventID   = "EV_test"
-	testCreatedAt = 1720000000
 	testRoomName  = "call_+15551234567_aB3xYz9QkLmN"
-	testJoinedID  = "a625d6a9-1630-55f1-b89e-82aa027fddbe"
-	testLeftID    = "472ec07f-447e-5857-b9a9-f066175b9ce4"
 )
 
 type testWebhook struct {
-	handler   http.Handler
-	answered  []telephony.InboundRequest
-	published []*callsv1.CallEvent
+	handler  http.Handler
+	answered []telephony.InboundRequest
 }
 
-// newTestWebhook makes a webhook that keeps the calls it answers and the
-// events it publishes.
+// newTestWebhook makes a webhook that keeps the calls it answers.
 //
 // Returns:
 //   - the webhook
@@ -59,10 +45,7 @@ func newTestWebhook() *testWebhook {
 	answer := func(request telephony.InboundRequest) {
 		hook.answered = append(hook.answered, request)
 	}
-	publish := func(event *callsv1.CallEvent) {
-		hook.published = append(hook.published, event)
-	}
-	hook.handler = Webhook(auth.NewSimpleKeyProvider(testAPIKey, testAPISecret), answer, publish)
+	hook.handler = Webhook(auth.NewSimpleKeyProvider(testAPIKey, testAPISecret), answer)
 	return hook
 }
 
@@ -108,10 +91,9 @@ func (hook *testWebhook) send(t *testing.T, event *livekit.WebhookEvent, secret 
 //   - a participant_joined event for a SIP caller
 func phoneJoined(roomName string) *livekit.WebhookEvent {
 	return &livekit.WebhookEvent{
-		Id:        testEventID,
-		CreatedAt: testCreatedAt,
-		Event:     webhook.EventParticipantJoined,
-		Room:      &livekit.Room{Name: roomName},
+		Id:    testEventID,
+		Event: webhook.EventParticipantJoined,
+		Room:  &livekit.Room{Name: roomName},
 		Participant: &livekit.ParticipantInfo{
 			Identity: "sip_caller",
 			Kind:     livekit.ParticipantInfo_SIP,
@@ -121,37 +103,6 @@ func phoneJoined(roomName string) *livekit.WebhookEvent {
 				livekit.AttrSIPTrunkNumber:    "+16692011081",
 			},
 		},
-	}
-}
-
-// agentEvent returns the event LiveKit sends when the bridge's agent joins or
-// leaves a room.
-//
-// Parameters:
-//   - kind: the webhook's event, such as participant_left
-//
-// Returns:
-//   - the event for an agent in testRoomName
-func agentEvent(kind string) *livekit.WebhookEvent {
-	return &livekit.WebhookEvent{
-		Id:          testEventID,
-		CreatedAt:   testCreatedAt,
-		Event:       kind,
-		Room:        &livekit.Room{Name: testRoomName},
-		Participant: &livekit.ParticipantInfo{Identity: "agent-42", Kind: livekit.ParticipantInfo_STANDARD},
-	}
-}
-
-// expectPublished fails the test unless the webhook published exactly expected.
-//
-// Parameters:
-//   - t: fails the test on a mismatch
-//   - hook: the webhook under test
-//   - expected: the one event it should have published
-func expectPublished(t *testing.T, hook *testWebhook, expected *callsv1.CallEvent) {
-	t.Helper()
-	if len(hook.published) != 1 || !proto.Equal(hook.published[0], expected) {
-		t.Fatalf("expected %v, got %v", expected, hook.published)
 	}
 }
 
@@ -184,28 +135,13 @@ func TestWebhookAnswersRetriedWebhookOnce(t *testing.T) {
 	}
 }
 
-func TestWebhookPublishesRetriedWebhookWithSameID(t *testing.T) {
-	hook := newTestWebhook()
-
-	hook.send(t, phoneJoined(testRoomName), testAPISecret)
-	hook.send(t, phoneJoined(testRoomName), testAPISecret)
-
-	if len(hook.published) != 2 {
-		t.Fatalf("expected two published deliveries, got %d", len(hook.published))
-	}
-	firstID := hook.published[0].GetId()
-	if _, err := uuid.Parse(firstID); err != nil {
-		t.Fatalf("expected a UUID event ID, got %q: %v", firstID, err)
-	}
-	if secondID := hook.published[1].GetId(); secondID != firstID {
-		t.Errorf("expected the same event ID twice, got %q then %q", firstID, secondID)
-	}
-}
-
 func TestWebhookIgnoresAgentJoining(t *testing.T) {
 	hook := newTestWebhook()
 
-	hook.send(t, agentEvent(webhook.EventParticipantJoined), testAPISecret)
+	event := phoneJoined(testRoomName)
+	event.Participant.Kind = livekit.ParticipantInfo_STANDARD
+
+	hook.send(t, event, testAPISecret)
 
 	if len(hook.answered) != 0 {
 		t.Fatalf("expected no answer, got %+v", hook.answered)
@@ -217,8 +153,8 @@ func TestWebhookIgnoresPhoneInOtherRoom(t *testing.T) {
 
 	hook.send(t, phoneJoined("meeting-test"), testAPISecret)
 
-	if len(hook.answered) != 0 || len(hook.published) != 0 {
-		t.Fatalf("expected no answer or event, got %+v and %v", hook.answered, hook.published)
+	if len(hook.answered) != 0 {
+		t.Fatalf("expected no answer, got %+v", hook.answered)
 	}
 }
 
@@ -246,61 +182,14 @@ func TestWebhookIgnoresOtherEvents(t *testing.T) {
 	}
 }
 
-func TestWebhookPublishesPhoneJoining(t *testing.T) {
-	hook := newTestWebhook()
-
-	hook.send(t, phoneJoined(testRoomName), testAPISecret)
-
-	expectPublished(t, hook, &callsv1.CallEvent{
-		Id:         testJoinedID,
-		CallId:     telephony.CallID(testRoomName),
-		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
-		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
-			ParticipantId: "sip_caller",
-			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,
-		}},
-	})
-}
-
-func TestWebhookPublishesAgentJoining(t *testing.T) {
-	hook := newTestWebhook()
-
-	hook.send(t, agentEvent(webhook.EventParticipantJoined), testAPISecret)
-
-	expectPublished(t, hook, &callsv1.CallEvent{
-		Id:         testJoinedID,
-		CallId:     telephony.CallID(testRoomName),
-		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
-		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
-			ParticipantId: "agent-42",
-			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
-		}},
-	})
-}
-
-func TestWebhookPublishesAgentLeaving(t *testing.T) {
-	hook := newTestWebhook()
-
-	hook.send(t, agentEvent(webhook.EventParticipantLeft), testAPISecret)
-
-	expectPublished(t, hook, &callsv1.CallEvent{
-		Id:         testLeftID,
-		CallId:     telephony.CallID(testRoomName),
-		OccurredAt: timestamppb.New(time.Unix(testCreatedAt, 0)),
-		Event: &callsv1.CallEvent_ParticipantLeft{ParticipantLeft: &callsv1.ParticipantLeft{
-			ParticipantId: "agent-42",
-		}},
-	})
-}
-
 func TestWebhookRejectsWrongSignature(t *testing.T) {
 	hook := newTestWebhook()
 
 	if status := hook.send(t, phoneJoined(testRoomName), "wrong-secret"); status != http.StatusUnauthorized {
 		t.Fatalf("expected status 401, got %d", status)
 	}
-	if len(hook.answered) != 0 || len(hook.published) != 0 {
-		t.Fatalf("expected no answer or event, got %+v and %v", hook.answered, hook.published)
+	if len(hook.answered) != 0 {
+		t.Fatalf("expected no answer, got %+v", hook.answered)
 	}
 }
 
@@ -312,8 +201,8 @@ func TestWebhookRejectsOtherMethods(t *testing.T) {
 	if response.Code != http.StatusMethodNotAllowed || response.Header().Get("Allow") != http.MethodPost {
 		t.Fatalf("expected 405 with Allow: POST, got %d %v", response.Code, response.Header())
 	}
-	if len(hook.answered) != 0 || len(hook.published) != 0 {
-		t.Fatalf("expected no answer or event, got %+v and %v", hook.answered, hook.published)
+	if len(hook.answered) != 0 {
+		t.Fatalf("expected no answer, got %+v", hook.answered)
 	}
 }
 

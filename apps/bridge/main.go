@@ -137,7 +137,7 @@ func main() {
 	// Route every method to the webhook, which rejects the wrong ones itself
 	keys := auth.NewSimpleKeyProvider(configuration.LiveKitAPIKey, configuration.LiveKitAPISecret)
 	routes := http.NewServeMux()
-	routes.Handle("/livekit/webhook", inbound.Webhook(keys, answer, publisher.Publish))
+	routes.Handle("/livekit/webhook", inbound.Webhook(keys, answer))
 	routes.Handle("/", httperror.Handler(func(http.ResponseWriter, *http.Request) error {
 		return httperror.NotFound("not_found", "The requested endpoint does not exist.")
 	}))

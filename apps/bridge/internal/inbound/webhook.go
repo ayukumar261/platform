@@ -3,40 +3,24 @@ package inbound
 import (
 	// Standard Library
 	"net/http"
-	"strings"
 	"sync"
-	"time"
 
 	// Internal
-	"bridge/internal/events"
 	"bridge/internal/httperror"
 	"bridge/internal/telephony"
-
-	// Call Events
-	callsv1 "proto/gen/go/calls/v1"
-
-	// UUID
-	"github.com/google/uuid"
 
 	// LiveKit
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
 	"github.com/livekit/protocol/utils"
 	"github.com/livekit/protocol/webhook"
-
-	// Protobuf
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Constants
 const recentWebhooks = 1024
 
-// Webhook Event Namespace
-var webhookEventNamespace = uuid.MustParse("8cb5ad37-ed01-4107-a909-2640d43b0d32")
-
-// Webhook handles LiveKit's webhooks. It publishes each phone or agent that
-// joins or leaves a call's room, and calls answer for each phone call that the
-// dispatch rule places in a room.
+// Webhook handles LiveKit's webhooks. It calls answer for each phone call that
+// the dispatch rule places in a room, and ignores every other webhook.
 //
 // answer must return quickly, because LiveKit waits for the response. LiveKit
 // delivers a webhook again if a delivery fails, so a call is answered only
@@ -46,11 +30,10 @@ var webhookEventNamespace = uuid.MustParse("8cb5ad37-ed01-4107-a909-2640d43b0d32
 // Parameters:
 //   - keys: the LiveKit API keys that sign the webhooks
 //   - answer: starts answering one call in the background
-//   - publish: queues each participant event
 //
 // Returns:
 //   - a handler that rejects other methods and webhooks without a valid signature
-func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest), publish events.Publish) http.Handler {
+func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest)) http.Handler {
 	var answeredMu sync.Mutex
 	answered := utils.NewDedupedSlice[string](recentWebhooks)
 
@@ -67,17 +50,12 @@ func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest), publi
 			return httperror.Unauthorized("invalid_webhook", "Sign the webhook with this bridge's LiveKit API key.").WithCause(err)
 		}
 
-		// Publish a phone or agent joining or leaving a call's room
-		callEvent := participantEvent(event)
-		if callEvent == nil {
-			return nil
-		}
-		publish(callEvent)
-
-		// Answer a phone that the dispatch rule placed in the room
+		// Ignore everything but a phone that the dispatch rule placed in a call's room
 		participant := event.GetParticipant()
-		if callEvent.GetParticipantJoined().GetKind() != callsv1.ParticipantKind_PARTICIPANT_KIND_SIP ||
-			participant.GetAttributes()[livekit.AttrSIPDispatchRuleID] == "" {
+		if event.GetEvent() != webhook.EventParticipantJoined ||
+			participant.GetKind() != livekit.ParticipantInfo_SIP ||
+			participant.GetAttributes()[livekit.AttrSIPDispatchRuleID] == "" ||
+			telephony.CallID(event.GetRoom().GetName()) == "" {
 			return nil
 		}
 
@@ -97,55 +75,4 @@ func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest), publi
 		})
 		return nil
 	})
-}
-
-// participantEvent turns a phone or agent joining or leaving a call's room
-// into a call event, with a stable UUID and LiveKit's event time.
-//
-// Parameters:
-//   - event: the verified webhook
-//
-// Returns:
-//   - the call event, or nil if the webhook is about something else
-func participantEvent(event *livekit.WebhookEvent) *callsv1.CallEvent {
-	callID := telephony.CallID(event.GetRoom().GetName())
-	if callID == "" {
-		return nil
-	}
-
-	// Tell phones from the bridge's agents
-	participant := event.GetParticipant()
-	var kind callsv1.ParticipantKind
-	switch {
-	case participant.GetKind() == livekit.ParticipantInfo_SIP:
-		kind = callsv1.ParticipantKind_PARTICIPANT_KIND_SIP
-	case participant.GetKind() == livekit.ParticipantInfo_STANDARD && strings.HasPrefix(participant.GetIdentity(), telephony.AgentIdentityPrefix):
-		kind = callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT
-	default:
-		return nil
-	}
-
-	eventKind := event.GetEvent()
-	deliveryID := event.GetId()
-	name := eventKind + ":" + deliveryID
-	eventID := uuid.NewSHA1(webhookEventNamespace, []byte(name))
-
-	callEvent := &callsv1.CallEvent{
-		Id:         eventID.String(),
-		CallId:     callID,
-		OccurredAt: timestamppb.New(time.Unix(event.GetCreatedAt(), 0)),
-	}
-	switch event.GetEvent() {
-	case webhook.EventParticipantJoined:
-		callEvent.Event = &callsv1.CallEvent_ParticipantJoined{
-			ParticipantJoined: &callsv1.ParticipantJoined{ParticipantId: participant.GetIdentity(), Kind: kind},
-		}
-	case webhook.EventParticipantLeft:
-		callEvent.Event = &callsv1.CallEvent_ParticipantLeft{
-			ParticipantLeft: &callsv1.ParticipantLeft{ParticipantId: participant.GetIdentity()},
-		}
-	default:
-		return nil
-	}
-	return callEvent
 }

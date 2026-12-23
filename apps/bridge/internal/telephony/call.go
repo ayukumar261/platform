@@ -14,8 +14,7 @@ import (
 
 // Constants
 const (
-	RoomPrefix          = "call"
-	AgentIdentityPrefix = "agent-"
+	RoomPrefix = "call"
 
 	Inbound  Direction = "inbound"
 	Outbound Direction = "outbound"
