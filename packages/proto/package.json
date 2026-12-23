@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./calls/v1/events": "./gen/ts/calls/v1/events_pb.js"
+    "./calls/v1/events": "./gen/ts/calls/v1/events_pb.js",
+    "./calls/v1/requests": "./gen/ts/calls/v1/requests_pb.js"
   },
   "scripts": {
     "generate": "buf generate",

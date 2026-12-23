@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package calls.v1;
+
+import "calls/v1/events.proto";
+
+message CallRequest {
+  string call_id = 1;
+  string from = 2;
+  string to = 3;
+  Carrier carrier = 4;
+  Provider provider = 5;
+  string provider_agent_id = 6;
+}
+
+enum Carrier {
+  CARRIER_UNSPECIFIED = 0;
+  CARRIER_TELNYX = 1;
+  CARRIER_TWILIO = 2;
+}

@@ -11,4 +11,4 @@ plugins:
     opt: paths=source_relative
   - local: protoc-gen-es
     out: gen/ts
-    opt: target=js+dts
+    opt: target=js+dts,import_extension=js
