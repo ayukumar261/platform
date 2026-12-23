@@ -15,6 +15,7 @@ message CallEvent {
     CallEnded call_ended = 12;
     CallFailed call_failed = 24;
     ParticipantJoined participant_joined = 13;
+    ParticipantFailed participant_failed = 25;
     ParticipantLeft participant_left = 14;
     DtmfSent dtmf_sent = 15;
     DtmfReceived dtmf_received = 16;
@@ -50,8 +51,16 @@ message ParticipantJoined {
   ParticipantKind kind = 2;
 }
 
+message ParticipantFailed {
+  string participant_id = 1;
+  ParticipantKind kind = 2;
+  string code = 3;
+  string message = 4;
+}
+
 message ParticipantLeft {
   string participant_id = 1;
+  ParticipantKind kind = 2;
 }
 
 message DtmfSent {

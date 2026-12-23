@@ -65,6 +65,12 @@ export declare type CallEvent = Message<"calls.v1.CallEvent"> & {
     case: "participantJoined";
   } | {
     /**
+     * @generated from field: calls.v1.ParticipantFailed participant_failed = 25;
+     */
+    value: ParticipantFailed;
+    case: "participantFailed";
+  } | {
+    /**
      * @generated from field: calls.v1.ParticipantLeft participant_left = 14;
      */
     value: ParticipantLeft;
@@ -221,6 +227,37 @@ export declare type ParticipantJoined = Message<"calls.v1.ParticipantJoined"> & 
 export declare const ParticipantJoinedSchema: GenMessage<ParticipantJoined>;
 
 /**
+ * @generated from message calls.v1.ParticipantFailed
+ */
+export declare type ParticipantFailed = Message<"calls.v1.ParticipantFailed"> & {
+  /**
+   * @generated from field: string participant_id = 1;
+   */
+  participantId: string;
+
+  /**
+   * @generated from field: calls.v1.ParticipantKind kind = 2;
+   */
+  kind: ParticipantKind;
+
+  /**
+   * @generated from field: string code = 3;
+   */
+  code: string;
+
+  /**
+   * @generated from field: string message = 4;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message calls.v1.ParticipantFailed.
+ * Use `create(ParticipantFailedSchema)` to create a new message.
+ */
+export declare const ParticipantFailedSchema: GenMessage<ParticipantFailed>;
+
+/**
  * @generated from message calls.v1.ParticipantLeft
  */
 export declare type ParticipantLeft = Message<"calls.v1.ParticipantLeft"> & {
@@ -228,6 +265,11 @@ export declare type ParticipantLeft = Message<"calls.v1.ParticipantLeft"> & {
    * @generated from field: string participant_id = 1;
    */
   participantId: string;
+
+  /**
+   * @generated from field: calls.v1.ParticipantKind kind = 2;
+   */
+  kind: ParticipantKind;
 };
 
 /**
