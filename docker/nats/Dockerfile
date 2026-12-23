@@ -28,7 +28,7 @@ COPY <<'JSON' /etc/nats/worker.json
 }
 JSON
 
-# Drop call requests that wait longer than 5 minutes
+# Queue call requests until the bridge takes them
 COPY <<'JSON' /etc/nats/call-requests.json
 {
   "name": "CALL_REQUESTS",
@@ -36,7 +36,6 @@ COPY <<'JSON' /etc/nats/call-requests.json
   "storage": "file",
   "num_replicas": 1,
   "retention": "workqueue",
-  "max_age": 300000000000,
   "max_bytes": 16777216,
   "discard": "new",
   "duplicate_window": 120000000000
