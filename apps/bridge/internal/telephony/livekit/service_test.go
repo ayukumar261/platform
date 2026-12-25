@@ -59,8 +59,9 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var response proto.Message
-	switch r.URL.Path {
-	case "/twirp/livekit.SIP/CreateSIPParticipant":
+
+	// Dial the participant
+	if r.URL.Path == "/twirp/livekit.SIP/CreateSIPParticipant" {
 		request := &livekit.CreateSIPParticipantRequest{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -73,13 +74,19 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		response = &livekit.SIPParticipantInfo{SipCallId: testSIPCallID}
-	case "/twirp/livekit.RoomService/GetParticipant":
+	}
+
+	// Look up the participant in the room
+	if r.URL.Path == "/twirp/livekit.RoomService/GetParticipant" {
 		if f.participantFails {
 			twirpError(f.t, w, http.StatusServiceUnavailable, "unavailable")
 			return
 		}
 		response = f.participant
-	case "/twirp/livekit.RoomService/RemoveParticipant":
+	}
+
+	// Hang up the call
+	if r.URL.Path == "/twirp/livekit.RoomService/RemoveParticipant" {
 		request := &livekit.RoomParticipantIdentity{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -92,7 +99,10 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		response = &livekit.RemoveParticipantResponse{}
-	default:
+	}
+
+	// Reject any other request
+	if response == nil {
 		http.NotFound(w, r)
 		return
 	}

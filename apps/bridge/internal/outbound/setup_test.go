@@ -47,10 +47,14 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var response proto.Message
-	switch method {
-	case "ListSIPOutboundTrunk":
+
+	// List the saved trunks
+	if method == "ListSIPOutboundTrunk" {
 		response = &livekit.ListSIPOutboundTrunkResponse{Items: f.trunks}
-	case "CreateSIPOutboundTrunk":
+	}
+
+	// Save a new trunk
+	if method == "CreateSIPOutboundTrunk" {
 		request := &livekit.CreateSIPOutboundTrunkRequest{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -66,7 +70,10 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.trunks = append(f.trunks, request.Trunk)
 		response = request.Trunk
-	case "UpdateSIPOutboundTrunk":
+	}
+
+	// Change a saved trunk's address or phone numbers
+	if method == "UpdateSIPOutboundTrunk" {
 		request := &livekit.UpdateSIPOutboundTrunkRequest{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -88,7 +95,10 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.trunks[index].Numbers = update.Numbers.Set
 		}
 		response = f.trunks[index]
-	case "DeleteSIPTrunk":
+	}
+
+	// Delete a saved trunk
+	if method == "DeleteSIPTrunk" {
 		request := &livekit.DeleteSIPTrunkRequest{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -104,7 +114,10 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		response = &livekit.SIPTrunkInfo{SipTrunkId: f.trunks[index].SipTrunkId}
 		f.trunks = slices.Delete(f.trunks, index, index+1)
-	default:
+	}
+
+	// Reject any other method
+	if response == nil {
 		http.NotFound(w, r)
 		return
 	}

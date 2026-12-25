@@ -174,28 +174,35 @@ func converse(ctx context.Context, call telephony.Call, session agents.Session, 
 // Returns:
 //   - an error if the call failed to carry out the event
 func handleEvent(ctx context.Context, call telephony.Call, event agents.Event, recorder Recorder) error {
-	switch event.Type {
-	case agents.AudioOutput:
+	// Play the agent's audio on the call
+	if event.Type == agents.AudioOutput {
 		return call.WriteAudio(ctx, event.Audio)
-	case agents.ClearAudio:
+	}
+
+	// Drop any audio that is still waiting to play
+	if event.Type == agents.ClearAudio {
 		return call.ClearAudio(ctx)
-	case agents.SendDTMF:
+	}
+
+	// Press the keypad digits the agent chose
+	if event.Type == agents.SendDTMF {
 		if err := call.SendDTMF(ctx, event.Digits); err != nil {
 			return err
 		}
 		recorder.PublishDtmfSent(event.Digits)
 		return nil
-	case agents.Transcript:
-		switch event.Role {
-		case agents.Assistant:
-			recorder.PublishAgentSaid(event.Text)
-		case agents.User:
-			recorder.PublishAgentHeard(event.Text)
-		}
-		return nil
-	default:
-		return nil
 	}
+
+	// Publish what the agent said
+	if event.Type == agents.Transcript && event.Role == agents.Assistant {
+		recorder.PublishAgentSaid(event.Text)
+	}
+
+	// Publish what the agent heard
+	if event.Type == agents.Transcript && event.Role == agents.User {
+		recorder.PublishAgentHeard(event.Text)
+	}
+	return nil
 }
 
 // drainAudio lets the agent's last words play, but not forever.

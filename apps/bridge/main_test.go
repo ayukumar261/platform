@@ -95,14 +95,15 @@ func TestLoadConfigurationRequiresEveryVariable(t *testing.T) {
 		for _, state := range []string{"unset", "empty", "whitespace"} {
 			t.Run(name+"/"+state, func(t *testing.T) {
 				setTestEnvironment(t)
-				switch state {
-				case "unset":
+				if state == "unset" {
 					if err := os.Unsetenv(name); err != nil {
 						t.Fatal(err)
 					}
-				case "empty":
+				}
+				if state == "empty" {
 					t.Setenv(name, "")
-				case "whitespace":
+				}
+				if state == "whitespace" {
 					t.Setenv(name, " \t\n")
 				}
 
@@ -146,11 +147,11 @@ func TestLoadConfigurationFromFile(t *testing.T) {
 			}
 
 			expected := testConfiguration
-			switch override {
-			case "environment":
+			if override == "environment" {
 				expected.LiveKitAPIKey = "override-api-key"
 				t.Setenv("LIVEKIT_API_KEY", expected.LiveKitAPIKey)
-			case "empty":
+			}
+			if override == "empty" {
 				t.Setenv("LIVEKIT_API_KEY", "")
 			}
 

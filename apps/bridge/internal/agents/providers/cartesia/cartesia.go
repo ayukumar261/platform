@@ -254,50 +254,49 @@ func (s *session) read() {
 			return
 		}
 
-		// Translate the message into an event
-		var event agents.Event
-		switch message.Type {
-		case "audio_output":
-			event = agents.Event{Type: agents.AudioOutput, Audio: message.Audio}
-		case "audio_output_clear":
-			event = agents.Event{Type: agents.ClearAudio}
-		case "dtmf_output":
-			event = agents.Event{Type: agents.SendDTMF, Digits: message.Digit}
-		case "turn_output_text_delta":
+		// Collect the agent's words as it speaks
+		if message.Type == "turn_output_text_delta" {
 			spoken += message.Text
-			continue
-		case "turn_ended":
-			// Prefer the final text over the collected words
-			if message.Role == agents.Assistant {
-				spoken = ""
-			}
+		}
 
-			// Skip a turn without words, such as one that only called tools
-			if message.Text == "" {
-				continue
-			}
-			event = agents.Event{Type: agents.Transcript, Role: message.Role, Text: message.Text}
-		case "client_tool_call":
-			// Tell the agent that client tools are unsupported
-			if message.ExpectsResponse {
-				s.send(map[string]any{
-					"type":         "client_tool_result",
-					"tool_call_id": message.ToolCallID,
-					"result":       "The bridge does not support client tools",
-					"is_error":     true,
-				})
-			}
-			continue
-		case "error":
-			// Skip errors that Cartesia recovers from
-			if !message.Fatal {
-				continue
-			}
+		// Prefer the final text over the collected words
+		if message.Type == "turn_ended" && message.Role == agents.Assistant {
+			spoken = ""
+		}
 
-			// Stop on a fatal error, since Cartesia closes the connection
+		// Tell the agent that client tools are unsupported
+		if message.Type == "client_tool_call" && message.ExpectsResponse {
+			s.send(map[string]any{
+				"type":         "client_tool_result",
+				"tool_call_id": message.ToolCallID,
+				"result":       "The bridge does not support client tools",
+				"is_error":     true,
+			})
+		}
+
+		// Stop on a fatal error
+		if message.Type == "error" && message.Fatal {
 			s.err = fmt.Errorf("Cartesia failed: %s (code %s)", message.Message, message.Code)
 			return
-		default:
+		}
+
+		// Translate the message into an event
+		var event agents.Event
+		if message.Type == "audio_output" {
+			event = agents.Event{Type: agents.AudioOutput, Audio: message.Audio}
+		}
+		if message.Type == "audio_output_clear" {
+			event = agents.Event{Type: agents.ClearAudio}
+		}
+		if message.Type == "dtmf_output" {
+			event = agents.Event{Type: agents.SendDTMF, Digits: message.Digit}
+		}
+		if message.Type == "turn_ended" && message.Text != "" {
+			event = agents.Event{Type: agents.Transcript, Role: message.Role, Text: message.Text}
+		}
+
+		// Skip messages without an event
+		if event.Type == "" {
 			continue
 		}
 

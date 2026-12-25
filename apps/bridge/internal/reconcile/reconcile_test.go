@@ -48,18 +48,30 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Pick the request and reply for each update
+	method := strings.TrimPrefix(r.URL.Path, "/twirp/livekit.SIP/")
 	var request, response proto.Message
-	switch strings.TrimPrefix(r.URL.Path, "/twirp/livekit.SIP/") {
-	case "UpdateSIPInboundTrunk":
+
+	// Handle an inbound trunk update
+	if method == "UpdateSIPInboundTrunk" {
 		request, response = &livekit.UpdateSIPInboundTrunkRequest{}, &livekit.SIPInboundTrunkInfo{}
-	case "UpdateSIPOutboundTrunk":
+	}
+
+	// Handle an outbound trunk update
+	if method == "UpdateSIPOutboundTrunk" {
 		request, response = &livekit.UpdateSIPOutboundTrunkRequest{}, &livekit.SIPOutboundTrunkInfo{}
-	case "UpdateSIPDispatchRule":
+	}
+
+	// Handle a dispatch rule update
+	if method == "UpdateSIPDispatchRule" {
 		request, response = &livekit.UpdateSIPDispatchRuleRequest{}, &livekit.SIPDispatchRuleInfo{}
-	default:
+	}
+
+	// Reject any other method
+	if request == nil {
 		http.NotFound(w, r)
 		return
 	}
+
 	// Record the request
 	if err := proto.Unmarshal(body, request); err != nil {
 		f.t.Error(err)

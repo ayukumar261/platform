@@ -52,10 +52,14 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var response proto.Message
-	switch method {
-	case "ListSIPInboundTrunk":
+
+	// List the saved trunks
+	if method == "ListSIPInboundTrunk" {
 		response = &livekit.ListSIPInboundTrunkResponse{Items: f.trunks}
-	case "CreateSIPInboundTrunk":
+	}
+
+	// Save a new trunk
+	if method == "CreateSIPInboundTrunk" {
 		request := &livekit.CreateSIPInboundTrunkRequest{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -65,7 +69,10 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		request.Trunk.SipTrunkId = testTrunkID
 		f.trunks = append(f.trunks, request.Trunk)
 		response = request.Trunk
-	case "UpdateSIPInboundTrunk":
+	}
+
+	// Change a saved trunk's phone numbers
+	if method == "UpdateSIPInboundTrunk" {
 		request := &livekit.UpdateSIPInboundTrunkRequest{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -83,9 +90,15 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.trunks[index].Numbers = numbers.Set
 		}
 		response = f.trunks[index]
-	case "ListSIPDispatchRule":
+	}
+
+	// List the saved dispatch rules
+	if method == "ListSIPDispatchRule" {
 		response = &livekit.ListSIPDispatchRuleResponse{Items: f.dispatchRules}
-	case "CreateSIPDispatchRule":
+	}
+
+	// Save a new dispatch rule
+	if method == "CreateSIPDispatchRule" {
 		request := &livekit.CreateSIPDispatchRuleRequest{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -95,7 +108,10 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		request.DispatchRule.SipDispatchRuleId = testRuleID
 		f.dispatchRules = append(f.dispatchRules, request.DispatchRule)
 		response = request.DispatchRule
-	case "UpdateSIPDispatchRule":
+	}
+
+	// Change a saved dispatch rule
+	if method == "UpdateSIPDispatchRule" {
 		request := &livekit.UpdateSIPDispatchRuleRequest{}
 		if err := proto.Unmarshal(body, request); err != nil {
 			f.t.Error(err)
@@ -116,7 +132,10 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.dispatchRules[index].Rule = rule
 		}
 		response = f.dispatchRules[index]
-	default:
+	}
+
+	// Reject any other method
+	if response == nil {
 		http.NotFound(w, r)
 		return
 	}
