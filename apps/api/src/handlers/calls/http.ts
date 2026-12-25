@@ -21,7 +21,7 @@ import {
 } from "../../lib/errors/index.ts";
 
 // Handlers
-import { parseCreateCallRequest } from "./schema.ts";
+import { parseCreateCallRequest, parseGetCallRequest } from "./schema.ts";
 
 // Logs
 import { log } from "../../lib/logs/index.ts";
@@ -143,5 +143,61 @@ export function createCall(
       provider_agent_id: agent.providerAgentId,
     });
     res.status(202).json({ callId });
+  };
+}
+
+/**
+ * getCall handles GET /call/:id, which returns a call and its events so far.
+ *
+ * The steps are:
+ * 1. Check that the ID is a UUID.
+ * 2. Find the call.
+ * 3. Find its events, oldest first, and return both.
+ *
+ * The transcript is the agent_said and agent_heard events. The worker saves
+ * events shortly after they happen, so a live call can be slightly behind.
+ * Fields that are not known yet are null.
+ *
+ * @param database - The PostgreSQL database that stores calls and their events.
+ * @returns An Express handler whose errors reach the shared error middleware.
+ */
+export function getCall(database: Database): RequestHandler {
+  return async (req, res) => {
+    const request = parseGetCallRequest(req.params);
+
+    // Find the call
+    const call = await database
+      .selectFrom("calls")
+      .select([
+        "id",
+        "direction",
+        "from",
+        "to",
+        "createdAt",
+        "answeredAt",
+        "answeredBy",
+        "endedAt",
+        "endedBy",
+        "failureCode",
+        "failureMessage",
+      ])
+      .where("id", "=", request.id)
+      .executeTakeFirst();
+    if (!call) {
+      throw new NotFoundError({
+        code: "call_not_found",
+        message: "No call exists with this ID.",
+      });
+    }
+
+    // Find the call's events
+    const events = await database
+      .selectFrom("callEvents")
+      .select(["id", "type", "occurredAt", "payload"])
+      .where("callId", "=", request.id)
+      .orderBy("occurredAt")
+      .orderBy("id")
+      .execute();
+    res.json({ ...call, events });
   };
 }

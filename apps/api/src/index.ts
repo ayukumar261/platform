@@ -17,7 +17,7 @@ import {
 
 // Handlers
 import { createAgent } from "./handlers/agents/http.ts";
-import { createCall } from "./handlers/calls/http.ts";
+import { createCall, getCall } from "./handlers/calls/http.ts";
 
 // Errors
 import { MethodNotAllowedError, NotFoundError } from "./lib/errors/index.ts";
@@ -178,6 +178,8 @@ export function createApp(
     createCall(database, publish),
   );
 
+  app.get("/call/:id", getCall(database));
+
   // Read agent requests before checking their fields
   app.post(
     "/agents",
@@ -191,6 +193,13 @@ export function createApp(
     throw new MethodNotAllowedError({
       code: "method_not_allowed",
       message: "Use POST for this endpoint.",
+    });
+  });
+  app.all("/call/:id", (_req, res) => {
+    res.set("Allow", "GET");
+    throw new MethodNotAllowedError({
+      code: "method_not_allowed",
+      message: "Use GET for this endpoint.",
     });
   });
 

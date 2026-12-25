@@ -3,10 +3,15 @@ import { BadRequestError } from "../../lib/errors/index.ts";
 
 // Constants
 const FIELDS = ["to", "agentId"];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CreateCallRequest {
   to: string;
   agentId: string;
+}
+
+export interface GetCallRequest {
+  id: string;
 }
 
 /**
@@ -54,9 +59,7 @@ export function parseCreateCallRequest(body: unknown): CreateCallRequest {
   if (
     !("agentId" in body) ||
     typeof body.agentId !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      body.agentId,
-    )
+    !UUID.test(body.agentId)
   ) {
     throw new BadRequestError({
       code: "invalid_agent_id",
@@ -64,4 +67,23 @@ export function parseCreateCallRequest(body: unknown): CreateCallRequest {
     });
   }
   return { to: body.to, agentId: body.agentId };
+}
+
+/**
+ * parseGetCallRequest checks the URL parameters before they reach PostgreSQL.
+ *
+ * @param params - The untrusted parameters from the request path.
+ * @returns The call ID in the accepted request shape.
+ * @throws BadRequestError when the ID is not a UUID.
+ */
+export function parseGetCallRequest(
+  params: Record<string, unknown>,
+): GetCallRequest {
+  if (typeof params.id !== "string" || !UUID.test(params.id)) {
+    throw new BadRequestError({
+      code: "invalid_call_id",
+      message: "Provide the call ID as a UUID.",
+    });
+  }
+  return { id: params.id };
 }

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { BadRequestError } from "../../lib/errors/index.ts";
 
 // Handlers
-import { parseCreateCallRequest } from "./schema.ts";
+import { parseCreateCallRequest, parseGetCallRequest } from "./schema.ts";
 
 // Constants
 const AGENT_ID = "019a8f3e-7c1d-7b2a-9e4f-3c5d6e7f8a9b";
@@ -95,5 +95,22 @@ test("parseCreateCallRequest rejects missing or malformed agent IDs with invalid
     `${AGENT_ID}0`,
   ]) {
     expectBadRequest({ to: "+19452412002", agentId }, "invalid_agent_id");
+  }
+});
+
+test("parseGetCallRequest accepts a UUID", () => {
+  assert.deepEqual(parseGetCallRequest({ id: AGENT_ID }), { id: AGENT_ID });
+});
+
+test("parseGetCallRequest rejects anything else with invalid_call_id", () => {
+  for (const id of [undefined, "", "call_123", `${AGENT_ID}0`]) {
+    assert.throws(
+      () => parseGetCallRequest({ id }),
+      (error: unknown) => {
+        assert.ok(error instanceof BadRequestError);
+        assert.equal(error.code, "invalid_call_id");
+        return true;
+      },
+    );
   }
 });

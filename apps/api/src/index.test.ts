@@ -187,6 +187,16 @@ test("the wrong method on a known endpoint gets 405 with Allow", async (t) => {
       },
     });
   }
+
+  const response = await fetch(`${url}/call/${AGENT_ID}`, { method: "POST" });
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET");
+  assert.deepEqual(await response.json(), {
+    error: {
+      code: "method_not_allowed",
+      message: "Use GET for this endpoint.",
+    },
+  });
 });
 
 test("a rejected request is logged as a warning without its body", async (t) => {

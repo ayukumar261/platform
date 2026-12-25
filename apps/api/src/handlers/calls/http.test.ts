@@ -35,6 +35,7 @@ import { ServiceUnavailableError } from "../../lib/errors/index.ts";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ALLOWED_PHONE_NUMBER = "+16695776260";
 const PHONE_NUMBER = "+16692011081";
+const CALL_ID = "7d9f2c1e-5b3a-4c8d-9e6f-1a2b3c4d5e6f";
 const AGENT_ID = "019a8f3e-7c1d-7b2a-9e4f-3c5d6e7f8a9b";
 const STORED_AGENT = { provider: "cartesia", provider_agent_id: "agent_123" };
 
@@ -66,10 +67,14 @@ async function listen(
 /**
  * fakeDatabase builds a database that records each query instead of sending it.
  *
- * @param rows - The snake_case rows that every query returns, as PostgreSQL would.
+ * @param rows - The snake_case rows that most queries return, as PostgreSQL would.
+ * @param eventRows - The snake_case rows that call_events queries return.
  * @returns The database and the queries it has received.
  */
-function fakeDatabase(rows: Record<string, unknown>[]): {
+function fakeDatabase(
+  rows: Record<string, unknown>[],
+  eventRows: Record<string, unknown>[] = [],
+): {
   database: Database;
   queries: CompiledQuery[];
 } {
@@ -80,6 +85,9 @@ function fakeDatabase(rows: Record<string, unknown>[]): {
   driver.acquireConnection = async () => ({
     async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> {
       queries.push(query);
+      if (query.sql.includes('from "call_events"')) {
+        return { rows: eventRows as R[] };
+      }
       return { rows: rows as R[] };
     },
     async *streamQuery() {},
@@ -322,4 +330,125 @@ test("POST /call rejects oversized and unsupported bodies before queueing it", a
     assert.equal(result.error.code, scenario.code);
   }
   assert.equal(publish.mock.callCount(), 0);
+});
+
+test("GET /call/:id returns the call with its events and transcript", async (t) => {
+  const { database, queries } = fakeDatabase(
+    [
+      {
+        id: CALL_ID,
+        direction: "outbound",
+        from: PHONE_NUMBER,
+        to: ALLOWED_PHONE_NUMBER,
+        created_at: new Date("2026-12-24T10:00:00Z"),
+        answered_at: new Date("2026-12-24T10:00:05Z"),
+        answered_by: "sip",
+        ended_at: null,
+        ended_by: null,
+        failure_code: null,
+        failure_message: null,
+      },
+    ],
+    [
+      {
+        id: "event-1",
+        type: "call_answered",
+        occurred_at: new Date("2026-12-24T10:00:05Z"),
+        payload: { sip_call_id: "sip_123", answered_by: "ANSWERED_BY_SIP" },
+      },
+      {
+        id: "event-2",
+        type: "agent_said",
+        occurred_at: new Date("2026-12-24T10:00:06Z"),
+        payload: { text: "Hello" },
+      },
+    ],
+  );
+  const url = await listen(
+    t,
+    createApp(database, async () => {}),
+  );
+  const response = await fetch(`${url}/call/${CALL_ID}`);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    id: CALL_ID,
+    direction: "outbound",
+    from: PHONE_NUMBER,
+    to: ALLOWED_PHONE_NUMBER,
+    createdAt: "2026-12-24T10:00:00.000Z",
+    answeredAt: "2026-12-24T10:00:05.000Z",
+    answeredBy: "sip",
+    endedAt: null,
+    endedBy: null,
+    failureCode: null,
+    failureMessage: null,
+    events: [
+      {
+        id: "event-1",
+        type: "call_answered",
+        occurredAt: "2026-12-24T10:00:05.000Z",
+        payload: { sipCallId: "sip_123", answeredBy: "ANSWERED_BY_SIP" },
+      },
+      {
+        id: "event-2",
+        type: "agent_said",
+        occurredAt: "2026-12-24T10:00:06.000Z",
+        payload: { text: "Hello" },
+      },
+    ],
+  });
+  assert.deepEqual(
+    queries.map(({ parameters }) => parameters),
+    [[CALL_ID], [CALL_ID]],
+  );
+  assert.match(
+    queries[1]!.sql,
+    /where "call_id" = \$1 order by "occurred_at", "id"$/,
+  );
+});
+
+test("GET /call/:id returns no events for a queued call", async (t) => {
+  const { database } = fakeDatabase([{ id: CALL_ID, answered_at: null }]);
+  const url = await listen(
+    t,
+    createApp(database, async () => {}),
+  );
+  const response = await fetch(`${url}/call/${CALL_ID}`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    id: CALL_ID,
+    answeredAt: null,
+    events: [],
+  });
+});
+
+test("GET /call/:id rejects an unknown call with HTTP 404", async (t) => {
+  const { database } = fakeDatabase([]);
+  const url = await listen(
+    t,
+    createApp(database, async () => {}),
+  );
+  const response = await fetch(`${url}/call/${CALL_ID}`);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), {
+    error: { code: "call_not_found", message: "No call exists with this ID." },
+  });
+});
+
+test("GET /call/:id rejects a malformed ID with HTTP 400 before querying", async (t) => {
+  const { database, queries } = fakeDatabase([]);
+  const url = await listen(
+    t,
+    createApp(database, async () => {}),
+  );
+  const response = await fetch(`${url}/call/123`);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: {
+      code: "invalid_call_id",
+      message: "Provide the call ID as a UUID.",
+    },
+  });
+  assert.equal(queries.length, 0);
 });
