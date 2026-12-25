@@ -13,9 +13,6 @@ import (
 	"github.com/go-logr/logr"
 )
 
-// Constants
-const timeLayout = "2006-01-02T15:04:05.000Z07:00"
-
 // Setup sends every log line in the bridge to w as JSON, in the same format
 // as the API, including the lines that LiveKit, pion, and net/http write.
 //
@@ -30,25 +27,22 @@ const timeLayout = "2006-01-02T15:04:05.000Z07:00"
 // Parameters:
 //   - w: receives one JSON object per line, usually os.Stdout
 func Setup(w io.Writer) {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{ReplaceAttr: formatField})))
+	options := &slog.HandlerOptions{
+		ReplaceAttr: func(groups []string, field slog.Attr) slog.Attr {
+			// Write the time in UTC
+			if len(groups) == 0 && field.Key == slog.TimeKey {
+				field.Value = slog.StringValue(field.Value.Time().UTC().Format("2006-01-02T15:04:05.000Z"))
+			}
+
+			// Rename "err" to "error"
+			if field.Key == "err" {
+				field.Key = "error"
+			}
+			return field
+		},
+	}
+
+	slog.SetDefault(slog.New(slog.NewJSONHandler(w, options)))
 	slog.SetLogLoggerLevel(slog.LevelWarn)
 	lksdk.SetLogger(lklogger.LogRLogger(logr.FromSlogHandler(slog.Default().Handler())))
-}
-
-// formatField writes a log line's time and error fields the way the API does.
-//
-// Parameters:
-//   - groups: the groups that hold the field, empty for a top-level field
-//   - attr: one field of a log line
-//
-// Returns:
-//   - attr, with times in UTC and logr's "err" renamed to "error"
-func formatField(groups []string, attr slog.Attr) slog.Attr {
-	switch {
-	case len(groups) == 0 && attr.Key == slog.TimeKey:
-		attr.Value = slog.StringValue(attr.Value.Time().UTC().Format(timeLayout))
-	case attr.Key == "err":
-		attr.Key = "error"
-	}
-	return attr
 }
