@@ -7,6 +7,7 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 
 // Call Events
 import {
+  AnsweredBy,
   CallEventSchema,
   Direction,
   EndedBy,
@@ -23,6 +24,10 @@ import type { ParsedCallEvent } from "./schema.ts";
 const DIRECTIONS: Partial<Record<Direction, string>> = {
   [Direction.INBOUND]: "inbound",
   [Direction.OUTBOUND]: "outbound",
+};
+const ANSWERED_BY: Partial<Record<AnsweredBy, string>> = {
+  [AnsweredBy.AGENT]: "agent",
+  [AnsweredBy.SIP]: "sip",
 };
 const ENDED_BY: Partial<Record<EndedBy, string>> = {
   [EndedBy.AGENT]: "agent",
@@ -72,9 +77,12 @@ export async function storeCallEvent(
       };
       break;
 
-    // Record when someone picked up
+    // Record when the call was answered and who answered
     case "callAnswered":
-      call = { answeredAt: occurredAt };
+      call = {
+        answeredAt: occurredAt,
+        answeredBy: ANSWERED_BY[event.event.value.answeredBy],
+      };
       break;
 
     // Record when the call ended and who hung up

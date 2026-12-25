@@ -4,6 +4,7 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 
 // Call Events
 import {
+  AnsweredBy,
   type CallEvent,
   CallEventSchema,
   Direction,
@@ -13,6 +14,7 @@ import {
 // Constants
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DIRECTIONS = [Direction.INBOUND, Direction.OUTBOUND];
+const ANSWERED_BY = [AnsweredBy.AGENT, AnsweredBy.SIP];
 const ENDED_BY = [EndedBy.AGENT, EndedBy.SIP, EndedBy.PLATFORM];
 
 export type ParsedCallEvent = CallEvent & {
@@ -40,6 +42,12 @@ export function parseCallEvent(data: Uint8Array): ParsedCallEvent {
     !DIRECTIONS.includes(event.event.value.direction)
   ) {
     throw new Error("Invalid direction");
+  }
+  if (
+    event.event.case === "callAnswered" &&
+    !ANSWERED_BY.includes(event.event.value.answeredBy)
+  ) {
+    throw new Error("Invalid answered_by");
   }
   if (
     event.event.case === "callEnded" &&

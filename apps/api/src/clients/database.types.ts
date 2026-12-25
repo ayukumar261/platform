@@ -43,6 +43,7 @@ export interface CallEvents {
 
 export interface Calls {
   answeredAt: Timestamp | null;
+  answeredBy: string | null;
   createdAt: Generated<Timestamp>;
   direction: string | null;
   endedAt: Timestamp | null;

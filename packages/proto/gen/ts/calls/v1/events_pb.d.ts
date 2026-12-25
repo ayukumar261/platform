@@ -142,6 +142,11 @@ export declare type CallAnswered = Message<"calls.v1.CallAnswered"> & {
    * @generated from field: string sip_call_id = 1;
    */
   sipCallId: string;
+
+  /**
+   * @generated from field: calls.v1.AnsweredBy answered_by = 2;
+   */
+  answeredBy: AnsweredBy;
 };
 
 /**
@@ -348,6 +353,31 @@ export enum Direction {
  * Describes the enum calls.v1.Direction.
  */
 export declare const DirectionSchema: GenEnum<Direction>;
+
+/**
+ * @generated from enum calls.v1.AnsweredBy
+ */
+export enum AnsweredBy {
+  /**
+   * @generated from enum value: ANSWERED_BY_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ANSWERED_BY_AGENT = 1;
+   */
+  AGENT = 1,
+
+  /**
+   * @generated from enum value: ANSWERED_BY_SIP = 2;
+   */
+  SIP = 2,
+}
+
+/**
+ * Describes the enum calls.v1.AnsweredBy.
+ */
+export declare const AnsweredBySchema: GenEnum<AnsweredBy>;
 
 /**
  * @generated from enum calls.v1.EndedBy

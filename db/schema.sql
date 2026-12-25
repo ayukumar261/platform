@@ -17,6 +17,7 @@ CREATE TABLE calls (
   "to" text,
   created_at timestamptz NOT NULL DEFAULT now(),
   answered_at timestamptz,
+  answered_by text CHECK (answered_by IN ('agent', 'sip')),
   ended_at timestamptz,
   ended_by text CHECK (ended_by IN ('agent', 'sip', 'platform')),
   failure_code text,

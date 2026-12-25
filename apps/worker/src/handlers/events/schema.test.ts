@@ -8,6 +8,7 @@ import { timestampDate, timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 // Call Events
 import {
+  AnsweredBy,
   CallEventSchema,
   Direction,
   EndedBy,
@@ -51,11 +52,18 @@ test("a valid event keeps its IDs, time, and payload", () => {
   assert.equal(event.event.value.text, "Hello");
 });
 
-test("events with a known direction or ended_by are accepted", () => {
+test("events with a known direction, answered_by, or ended_by are accepted", () => {
   assert.doesNotThrow(() =>
     parseCallEvent(
       encode({
         event: { case: "callStarted", value: { direction: Direction.INBOUND } },
+      }),
+    ),
+  );
+  assert.doesNotThrow(() =>
+    parseCallEvent(
+      encode({
+        event: { case: "callAnswered", value: { answeredBy: AnsweredBy.SIP } },
       }),
     ),
   );
@@ -87,10 +95,15 @@ test("events without an ID, call ID, time, or payload are rejected", () => {
   assert.throws(() => parseCallEvent(encode({})), /Missing payload/);
 });
 
-test("events with an unspecified direction or ended_by are rejected", () => {
+test("events with an unspecified direction, answered_by, or ended_by are rejected", () => {
   assert.throws(
     () => parseCallEvent(encode({ event: { case: "callStarted", value: {} } })),
     /Invalid direction/,
+  );
+  assert.throws(
+    () =>
+      parseCallEvent(encode({ event: { case: "callAnswered", value: {} } })),
+    /Invalid answered_by/,
   );
   assert.throws(
     () => parseCallEvent(encode({ event: { case: "callEnded", value: {} } })),

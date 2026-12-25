@@ -48,9 +48,10 @@ func (r *recorder) PublishCallStarted(direction callsv1.Direction, from, to stri
 //
 // Parameters:
 //   - sipCallID: LiveKit's ID for the SIP call
-func (r *recorder) PublishCallAnswered(sipCallID string) {
+//   - answeredBy: who answered the call
+func (r *recorder) PublishCallAnswered(sipCallID string, answeredBy callsv1.AnsweredBy) {
 	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{SipCallId: sipCallID}},
+		Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{SipCallId: sipCallID, AnsweredBy: answeredBy}},
 	})
 }
 

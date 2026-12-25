@@ -34,6 +34,7 @@ message CallStarted {
 
 message CallAnswered {
   string sip_call_id = 1;
+  AnsweredBy answered_by = 2;
 }
 
 message CallEnded {
@@ -82,6 +83,12 @@ enum Direction {
   DIRECTION_UNSPECIFIED = 0;
   DIRECTION_INBOUND = 1;
   DIRECTION_OUTBOUND = 2;
+}
+
+enum AnsweredBy {
+  ANSWERED_BY_UNSPECIFIED = 0;
+  ANSWERED_BY_AGENT = 1;
+  ANSWERED_BY_SIP = 2;
 }
 
 enum EndedBy {

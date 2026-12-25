@@ -71,6 +71,55 @@ func (Direction) EnumDescriptor() ([]byte, []int) {
 	return file_calls_v1_events_proto_rawDescGZIP(), []int{0}
 }
 
+type AnsweredBy int32
+
+const (
+	AnsweredBy_ANSWERED_BY_UNSPECIFIED AnsweredBy = 0
+	AnsweredBy_ANSWERED_BY_AGENT       AnsweredBy = 1
+	AnsweredBy_ANSWERED_BY_SIP         AnsweredBy = 2
+)
+
+// Enum value maps for AnsweredBy.
+var (
+	AnsweredBy_name = map[int32]string{
+		0: "ANSWERED_BY_UNSPECIFIED",
+		1: "ANSWERED_BY_AGENT",
+		2: "ANSWERED_BY_SIP",
+	}
+	AnsweredBy_value = map[string]int32{
+		"ANSWERED_BY_UNSPECIFIED": 0,
+		"ANSWERED_BY_AGENT":       1,
+		"ANSWERED_BY_SIP":         2,
+	}
+)
+
+func (x AnsweredBy) Enum() *AnsweredBy {
+	p := new(AnsweredBy)
+	*p = x
+	return p
+}
+
+func (x AnsweredBy) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AnsweredBy) Descriptor() protoreflect.EnumDescriptor {
+	return file_calls_v1_events_proto_enumTypes[1].Descriptor()
+}
+
+func (AnsweredBy) Type() protoreflect.EnumType {
+	return &file_calls_v1_events_proto_enumTypes[1]
+}
+
+func (x AnsweredBy) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AnsweredBy.Descriptor instead.
+func (AnsweredBy) EnumDescriptor() ([]byte, []int) {
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{1}
+}
+
 type EndedBy int32
 
 const (
@@ -107,11 +156,11 @@ func (x EndedBy) String() string {
 }
 
 func (EndedBy) Descriptor() protoreflect.EnumDescriptor {
-	return file_calls_v1_events_proto_enumTypes[1].Descriptor()
+	return file_calls_v1_events_proto_enumTypes[2].Descriptor()
 }
 
 func (EndedBy) Type() protoreflect.EnumType {
-	return &file_calls_v1_events_proto_enumTypes[1]
+	return &file_calls_v1_events_proto_enumTypes[2]
 }
 
 func (x EndedBy) Number() protoreflect.EnumNumber {
@@ -120,7 +169,7 @@ func (x EndedBy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EndedBy.Descriptor instead.
 func (EndedBy) EnumDescriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{1}
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{2}
 }
 
 type ParticipantKind int32
@@ -156,11 +205,11 @@ func (x ParticipantKind) String() string {
 }
 
 func (ParticipantKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_calls_v1_events_proto_enumTypes[2].Descriptor()
+	return file_calls_v1_events_proto_enumTypes[3].Descriptor()
 }
 
 func (ParticipantKind) Type() protoreflect.EnumType {
-	return &file_calls_v1_events_proto_enumTypes[2]
+	return &file_calls_v1_events_proto_enumTypes[3]
 }
 
 func (x ParticipantKind) Number() protoreflect.EnumNumber {
@@ -169,7 +218,7 @@ func (x ParticipantKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ParticipantKind.Descriptor instead.
 func (ParticipantKind) EnumDescriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{2}
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{3}
 }
 
 type Provider int32
@@ -202,11 +251,11 @@ func (x Provider) String() string {
 }
 
 func (Provider) Descriptor() protoreflect.EnumDescriptor {
-	return file_calls_v1_events_proto_enumTypes[3].Descriptor()
+	return file_calls_v1_events_proto_enumTypes[4].Descriptor()
 }
 
 func (Provider) Type() protoreflect.EnumType {
-	return &file_calls_v1_events_proto_enumTypes[3]
+	return &file_calls_v1_events_proto_enumTypes[4]
 }
 
 func (x Provider) Number() protoreflect.EnumNumber {
@@ -215,7 +264,7 @@ func (x Provider) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Provider.Descriptor instead.
 func (Provider) EnumDescriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{3}
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{4}
 }
 
 type CallEvent struct {
@@ -531,6 +580,7 @@ func (x *CallStarted) GetTo() string {
 type CallAnswered struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SipCallId     string                 `protobuf:"bytes,1,opt,name=sip_call_id,json=sipCallId,proto3" json:"sip_call_id,omitempty"`
+	AnsweredBy    AnsweredBy             `protobuf:"varint,2,opt,name=answered_by,json=answeredBy,proto3,enum=calls.v1.AnsweredBy" json:"answered_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -570,6 +620,13 @@ func (x *CallAnswered) GetSipCallId() string {
 		return x.SipCallId
 	}
 	return ""
+}
+
+func (x *CallAnswered) GetAnsweredBy() AnsweredBy {
+	if x != nil {
+		return x.AnsweredBy
+	}
+	return AnsweredBy_ANSWERED_BY_UNSPECIFIED
 }
 
 type CallEnded struct {
@@ -1046,9 +1103,11 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\vCallStarted\x121\n" +
 	"\tdirection\x18\x01 \x01(\x0e2\x13.calls.v1.DirectionR\tdirection\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\".\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\"e\n" +
 	"\fCallAnswered\x12\x1e\n" +
-	"\vsip_call_id\x18\x01 \x01(\tR\tsipCallId\"9\n" +
+	"\vsip_call_id\x18\x01 \x01(\tR\tsipCallId\x125\n" +
+	"\vanswered_by\x18\x02 \x01(\x0e2\x14.calls.v1.AnsweredByR\n" +
+	"answeredBy\"9\n" +
 	"\tCallEnded\x12,\n" +
 	"\bended_by\x18\x01 \x01(\x0e2\x11.calls.v1.EndedByR\aendedBy\":\n" +
 	"\n" +
@@ -1078,7 +1137,12 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11DIRECTION_INBOUND\x10\x01\x12\x16\n" +
-	"\x12DIRECTION_OUTBOUND\x10\x02*`\n" +
+	"\x12DIRECTION_OUTBOUND\x10\x02*U\n" +
+	"\n" +
+	"AnsweredBy\x12\x1b\n" +
+	"\x17ANSWERED_BY_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11ANSWERED_BY_AGENT\x10\x01\x12\x13\n" +
+	"\x0fANSWERED_BY_SIP\x10\x02*`\n" +
 	"\aEndedBy\x12\x18\n" +
 	"\x14ENDED_BY_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eENDED_BY_AGENT\x10\x01\x12\x10\n" +
@@ -1105,50 +1169,52 @@ func file_calls_v1_events_proto_rawDescGZIP() []byte {
 	return file_calls_v1_events_proto_rawDescData
 }
 
-var file_calls_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_calls_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_calls_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_calls_v1_events_proto_goTypes = []any{
 	(Direction)(0),                // 0: calls.v1.Direction
-	(EndedBy)(0),                  // 1: calls.v1.EndedBy
-	(ParticipantKind)(0),          // 2: calls.v1.ParticipantKind
-	(Provider)(0),                 // 3: calls.v1.Provider
-	(*CallEvent)(nil),             // 4: calls.v1.CallEvent
-	(*CallStarted)(nil),           // 5: calls.v1.CallStarted
-	(*CallAnswered)(nil),          // 6: calls.v1.CallAnswered
-	(*CallEnded)(nil),             // 7: calls.v1.CallEnded
-	(*CallFailed)(nil),            // 8: calls.v1.CallFailed
-	(*ParticipantJoined)(nil),     // 9: calls.v1.ParticipantJoined
-	(*ParticipantFailed)(nil),     // 10: calls.v1.ParticipantFailed
-	(*ParticipantLeft)(nil),       // 11: calls.v1.ParticipantLeft
-	(*DtmfSent)(nil),              // 12: calls.v1.DtmfSent
-	(*DtmfReceived)(nil),          // 13: calls.v1.DtmfReceived
-	(*AgentSaid)(nil),             // 14: calls.v1.AgentSaid
-	(*AgentHeard)(nil),            // 15: calls.v1.AgentHeard
-	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
+	(AnsweredBy)(0),               // 1: calls.v1.AnsweredBy
+	(EndedBy)(0),                  // 2: calls.v1.EndedBy
+	(ParticipantKind)(0),          // 3: calls.v1.ParticipantKind
+	(Provider)(0),                 // 4: calls.v1.Provider
+	(*CallEvent)(nil),             // 5: calls.v1.CallEvent
+	(*CallStarted)(nil),           // 6: calls.v1.CallStarted
+	(*CallAnswered)(nil),          // 7: calls.v1.CallAnswered
+	(*CallEnded)(nil),             // 8: calls.v1.CallEnded
+	(*CallFailed)(nil),            // 9: calls.v1.CallFailed
+	(*ParticipantJoined)(nil),     // 10: calls.v1.ParticipantJoined
+	(*ParticipantFailed)(nil),     // 11: calls.v1.ParticipantFailed
+	(*ParticipantLeft)(nil),       // 12: calls.v1.ParticipantLeft
+	(*DtmfSent)(nil),              // 13: calls.v1.DtmfSent
+	(*DtmfReceived)(nil),          // 14: calls.v1.DtmfReceived
+	(*AgentSaid)(nil),             // 15: calls.v1.AgentSaid
+	(*AgentHeard)(nil),            // 16: calls.v1.AgentHeard
+	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
 }
 var file_calls_v1_events_proto_depIdxs = []int32{
-	16, // 0: calls.v1.CallEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	5,  // 1: calls.v1.CallEvent.call_started:type_name -> calls.v1.CallStarted
-	6,  // 2: calls.v1.CallEvent.call_answered:type_name -> calls.v1.CallAnswered
-	7,  // 3: calls.v1.CallEvent.call_ended:type_name -> calls.v1.CallEnded
-	8,  // 4: calls.v1.CallEvent.call_failed:type_name -> calls.v1.CallFailed
-	9,  // 5: calls.v1.CallEvent.participant_joined:type_name -> calls.v1.ParticipantJoined
-	10, // 6: calls.v1.CallEvent.participant_failed:type_name -> calls.v1.ParticipantFailed
-	11, // 7: calls.v1.CallEvent.participant_left:type_name -> calls.v1.ParticipantLeft
-	12, // 8: calls.v1.CallEvent.dtmf_sent:type_name -> calls.v1.DtmfSent
-	13, // 9: calls.v1.CallEvent.dtmf_received:type_name -> calls.v1.DtmfReceived
-	14, // 10: calls.v1.CallEvent.agent_said:type_name -> calls.v1.AgentSaid
-	15, // 11: calls.v1.CallEvent.agent_heard:type_name -> calls.v1.AgentHeard
+	17, // 0: calls.v1.CallEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	6,  // 1: calls.v1.CallEvent.call_started:type_name -> calls.v1.CallStarted
+	7,  // 2: calls.v1.CallEvent.call_answered:type_name -> calls.v1.CallAnswered
+	8,  // 3: calls.v1.CallEvent.call_ended:type_name -> calls.v1.CallEnded
+	9,  // 4: calls.v1.CallEvent.call_failed:type_name -> calls.v1.CallFailed
+	10, // 5: calls.v1.CallEvent.participant_joined:type_name -> calls.v1.ParticipantJoined
+	11, // 6: calls.v1.CallEvent.participant_failed:type_name -> calls.v1.ParticipantFailed
+	12, // 7: calls.v1.CallEvent.participant_left:type_name -> calls.v1.ParticipantLeft
+	13, // 8: calls.v1.CallEvent.dtmf_sent:type_name -> calls.v1.DtmfSent
+	14, // 9: calls.v1.CallEvent.dtmf_received:type_name -> calls.v1.DtmfReceived
+	15, // 10: calls.v1.CallEvent.agent_said:type_name -> calls.v1.AgentSaid
+	16, // 11: calls.v1.CallEvent.agent_heard:type_name -> calls.v1.AgentHeard
 	0,  // 12: calls.v1.CallStarted.direction:type_name -> calls.v1.Direction
-	1,  // 13: calls.v1.CallEnded.ended_by:type_name -> calls.v1.EndedBy
-	2,  // 14: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
-	2,  // 15: calls.v1.ParticipantFailed.kind:type_name -> calls.v1.ParticipantKind
-	2,  // 16: calls.v1.ParticipantLeft.kind:type_name -> calls.v1.ParticipantKind
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	1,  // 13: calls.v1.CallAnswered.answered_by:type_name -> calls.v1.AnsweredBy
+	2,  // 14: calls.v1.CallEnded.ended_by:type_name -> calls.v1.EndedBy
+	3,  // 15: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
+	3,  // 16: calls.v1.ParticipantFailed.kind:type_name -> calls.v1.ParticipantKind
+	3,  // 17: calls.v1.ParticipantLeft.kind:type_name -> calls.v1.ParticipantKind
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_calls_v1_events_proto_init() }
@@ -1174,7 +1240,7 @@ func file_calls_v1_events_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calls_v1_events_proto_rawDesc), len(file_calls_v1_events_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,

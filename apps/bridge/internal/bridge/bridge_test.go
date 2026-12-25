@@ -353,6 +353,30 @@ func TestDialPublishesFailedDial(t *testing.T) {
 	})
 }
 
+func TestDialPublishesPhoneAnswering(t *testing.T) {
+	calls := fakeCalls{
+		dial: func(context.Context, telephony.OutboundRequest) (telephony.Call, error) {
+			return fakeCall{end: func(context.Context) error { return nil }}, nil
+		},
+	}
+	provider := fakeAgent(func(context.Context, agents.SessionConfig) (agents.Session, error) {
+		return nil, errors.New("agent unavailable")
+	})
+	var published []*callsv1.CallEvent
+	bridge := New(calls, provider, map[string]string{"twilio": "ST_twilio"}, func(event *callsv1.CallEvent) {
+		published = append(published, event)
+	})
+
+	bridge.Dial(t.Context(), outbound.Request{RoomName: testRoomName, Carrier: "twilio"})
+
+	expectEvents(t, published[1:2], []*callsv1.CallEvent{
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{
+			SipCallId:  testSIPCallID,
+			AnsweredBy: callsv1.AnsweredBy_ANSWERED_BY_SIP,
+		}}},
+	})
+}
+
 func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 	calls := fakeCalls{
 		attach: func(context.Context, telephony.InboundRequest) (telephony.Call, error) {
@@ -376,7 +400,10 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 			From:      "+15551234567",
 			To:        "+16692011081",
 		}}},
-		{CallId: testCallID, Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{SipCallId: testSIPCallID}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{
+			SipCallId:  testSIPCallID,
+			AnsweredBy: callsv1.AnsweredBy_ANSWERED_BY_AGENT,
+		}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
 			ParticipantId: testPhone,
 			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,

@@ -68,7 +68,7 @@ func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) e
 		return err
 	}
 
-	return b.talk(ctx, call, recorder)
+	return b.talk(ctx, call, callsv1.AnsweredBy_ANSWERED_BY_AGENT, recorder)
 }
 
 // Dial calls a number through the requested carrier, connects the requested
@@ -107,7 +107,7 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 		return err
 	}
 
-	return b.talk(ctx, call, recorder)
+	return b.talk(ctx, call, callsv1.AnsweredBy_ANSWERED_BY_SIP, recorder)
 }
 
 // talk lets the call's agent talk, returns when the call ends, and publishes
@@ -117,14 +117,15 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 // Parameters:
 //   - ctx: hangs up early if it is cancelled
 //   - call: the answered phone call
+//   - answeredBy: who answered the call
 //   - recorder: publishes the call's events, and knows its agent
 //
 // Returns:
 //   - nil when the call ends normally
 //   - an error if the agent or the call fails
-func (b *Bridge) talk(ctx context.Context, call telephony.Call, recorder *recorder) error {
+func (b *Bridge) talk(ctx context.Context, call telephony.Call, answeredBy callsv1.AnsweredBy, recorder *recorder) error {
 	recorder.info = call.Info()
-	recorder.PublishCallAnswered(recorder.info.SIPCallID)
+	recorder.PublishCallAnswered(recorder.info.SIPCallID, answeredBy)
 	recorder.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP)
 
 	endedBy, err := relay.Connect(ctx, call, b.agents, recorder.agentID, recorder)

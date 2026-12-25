@@ -20,6 +20,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 // Call Events
 import {
+  AnsweredBy,
   CallEventSchema,
   Direction,
   EndedBy,
@@ -131,6 +132,24 @@ test("call_started creates its call, is saved once, and sets the call's columns"
     "+15551234567",
     CALL_ID,
   ]);
+});
+
+test("call_answered sets the call's answer time and who answered it", async () => {
+  const { database, queries } = fakeDatabase();
+
+  await storeCallEvent(
+    database,
+    callEvent({
+      case: "callAnswered",
+      value: { sipCallId: "sip_123", answeredBy: AnsweredBy.AGENT },
+    }),
+  );
+
+  assert.equal(
+    queries[2]?.sql,
+    'update "calls" set "answered_at" = $1, "answered_by" = $2 where "id" = $3',
+  );
+  assert.deepEqual(queries[2]?.parameters, [OCCURRED_AT, "agent", CALL_ID]);
 });
 
 test("call_ended sets the call's end time and who ended it", async () => {
