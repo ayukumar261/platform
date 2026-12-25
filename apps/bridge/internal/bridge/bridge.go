@@ -49,7 +49,7 @@ func New(calls telephony.Service, provider agents.Provider, trunkIDs map[string]
 //
 // Parameters:
 //   - ctx: hangs up early if it is cancelled
-//   - request: the room and the phone participant that LiveKit reported
+//   - request: the room and the participant that LiveKit reported
 //
 // Returns:
 //   - nil when the call ends normally

@@ -27,9 +27,9 @@ import (
 
 // Constants
 const (
-	testSIPCallID = "SCL_test"
-	testRoomName  = "call_test"
-	testPhone     = "sip-caller"
+	testSIPCallID     = "SCL_test"
+	testRoomName      = "call_test"
+	testParticipantID = "sip-caller"
 )
 
 type fakeLiveKit struct {
@@ -37,7 +37,7 @@ type fakeLiveKit struct {
 	participant      *livekit.ParticipantInfo
 	participantFails bool
 	dialFails        bool
-	phoneGone        bool
+	participantGone  bool
 	dialed           []*livekit.CreateSIPParticipantRequest
 	removed          []*livekit.RoomParticipantIdentity
 }
@@ -45,7 +45,7 @@ type fakeLiveKit struct {
 // ServeHTTP answers the SIP and room requests that Service makes, like LiveKit does.
 //
 // It records each dial and removal, and fails them when participantFails,
-// dialFails, or phoneGone is set.
+// dialFails, or participantGone is set.
 //
 // Parameters:
 //   - w: receives the encoded response
@@ -94,7 +94,7 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.removed = append(f.removed, request)
-		if f.phoneGone {
+		if f.participantGone {
 			twirpError(f.t, w, http.StatusNotFound, "not_found")
 			return
 		}
@@ -166,7 +166,7 @@ func (m *fakeMedia) ClearAudio(context.Context) error { return nil }
 //   - nil, always
 func (m *fakeMedia) DrainAudio(context.Context) error { return nil }
 
-// WaitReady pretends the phone can hear the agent.
+// WaitReady pretends the participant can hear the agent.
 //
 // Returns:
 //   - readyErr, which is nil unless the test sets it
@@ -218,13 +218,13 @@ func (m *fakeMedia) closed() bool {
 	}
 }
 
-// phoneParticipant returns the participant that LiveKit SIP creates for a caller.
+// newParticipant returns the participant that LiveKit SIP creates for a caller.
 //
 // Returns:
 //   - a SIP participant with the test call ID
-func phoneParticipant() *livekit.ParticipantInfo {
+func newParticipant() *livekit.ParticipantInfo {
 	return &livekit.ParticipantInfo{
-		Identity: testPhone,
+		Identity: testParticipantID,
 		Kind:     livekit.ParticipantInfo_SIP,
 		Attributes: map[string]string{
 			livekit.AttrSIPCallID: testSIPCallID,
@@ -309,7 +309,7 @@ func TestDialHangsUpWhenDialFails(t *testing.T) {
 	}
 
 	if len(fake.removed) != 1 || fake.removed[0].Identity != fake.dialed[0].ParticipantIdentity {
-		t.Errorf("expected the phone to be removed, got %v", fake.removed)
+		t.Errorf("expected the participant to be removed, got %v", fake.removed)
 	}
 	if !media.closed() {
 		t.Error("expected the agent to leave the room")
@@ -324,7 +324,7 @@ func TestDialHangsUpWhenAudioFails(t *testing.T) {
 	}
 
 	if len(fake.removed) != 1 {
-		t.Errorf("expected the phone to be removed, got %v", fake.removed)
+		t.Errorf("expected the participant to be removed, got %v", fake.removed)
 	}
 	if !media.closed() {
 		t.Error("expected the agent to leave the room")
@@ -343,7 +343,7 @@ func TestDialSkipsDialWhenJoinFails(t *testing.T) {
 	}
 
 	if len(fake.dialed) != 0 || len(fake.removed) != 0 {
-		t.Errorf("expected no phone to dial or remove, got %v and %v", fake.dialed, fake.removed)
+		t.Errorf("expected no participant to dial or remove, got %v and %v", fake.dialed, fake.removed)
 	}
 }
 
@@ -362,7 +362,7 @@ func TestDialHangsUpWhenTheAttemptHasExpired(t *testing.T) {
 	}
 
 	if len(fake.removed) != 1 || fake.removed[0].Room != testRoomName {
-		t.Errorf("expected the phone to be removed, got %v", fake.removed)
+		t.Errorf("expected the participant to be removed, got %v", fake.removed)
 	}
 	if !media.closed() {
 		t.Error("expected the agent to leave the room")
@@ -370,7 +370,7 @@ func TestDialHangsUpWhenTheAttemptHasExpired(t *testing.T) {
 }
 
 func TestAttachDescribesCall(t *testing.T) {
-	fake := &fakeLiveKit{participant: phoneParticipant()}
+	fake := &fakeLiveKit{participant: newParticipant()}
 	media := &fakeMedia{}
 	service := testService(t, fake, media)
 
@@ -385,7 +385,7 @@ func TestAttachDescribesCall(t *testing.T) {
 		From:                "+15550000001",
 		To:                  "+15550000002",
 		RoomName:            testRoomName,
-		ParticipantIdentity: testPhone,
+		ParticipantIdentity: testParticipantID,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -399,7 +399,7 @@ func TestAttachDescribesCall(t *testing.T) {
 		To:        "+15550000002",
 		RoomName:  testRoomName,
 		ParticipantIdentities: map[callsv1.ParticipantKind]string{
-			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testPhone,
+			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testParticipantID,
 			callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: agentIdentity,
 		},
 	}
@@ -418,59 +418,59 @@ func TestAttachHangsUpWhenParticipantLookupFails(t *testing.T) {
 	fake := &fakeLiveKit{participantFails: true}
 	service := testService(t, fake, &fakeMedia{})
 
-	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testParticipantID})
 	if err == nil {
 		t.Fatal("expected a participant error")
 	}
 
-	if len(fake.removed) != 1 || fake.removed[0].Identity != testPhone {
-		t.Errorf("expected the phone to be removed, got %v", fake.removed)
+	if len(fake.removed) != 1 || fake.removed[0].Identity != testParticipantID {
+		t.Errorf("expected the participant to be removed, got %v", fake.removed)
 	}
 }
 
 func TestAttachHangsUpWhenJoinFails(t *testing.T) {
-	fake := &fakeLiveKit{participant: phoneParticipant()}
+	fake := &fakeLiveKit{participant: newParticipant()}
 	service := testService(t, fake, &fakeMedia{})
 	service.join = func(context.Context, string, map[callsv1.ParticipantKind]string) (transport, error) {
 		return nil, errors.New("join failed")
 	}
 
-	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testParticipantID})
 	if err == nil {
 		t.Fatal("expected a join error")
 	}
 
-	if len(fake.removed) != 1 || fake.removed[0].Identity != testPhone {
-		t.Errorf("expected the phone to be removed, got %v", fake.removed)
+	if len(fake.removed) != 1 || fake.removed[0].Identity != testParticipantID {
+		t.Errorf("expected the participant to be removed, got %v", fake.removed)
 	}
 }
 
 func TestAttachHangsUpWhenAudioFails(t *testing.T) {
-	fake := &fakeLiveKit{participant: phoneParticipant()}
+	fake := &fakeLiveKit{participant: newParticipant()}
 	media := &fakeMedia{readyErr: errors.New("no audio")}
 	service := testService(t, fake, media)
 
-	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testParticipantID})
 	if err == nil {
 		t.Fatal("expected an audio error")
 	}
 
-	if len(fake.removed) != 1 || fake.removed[0].Identity != testPhone {
-		t.Errorf("expected the phone to be removed, got %v", fake.removed)
+	if len(fake.removed) != 1 || fake.removed[0].Identity != testParticipantID {
+		t.Errorf("expected the participant to be removed, got %v", fake.removed)
 	}
 	if !media.closed() {
 		t.Error("expected the agent to leave the room")
 	}
 }
 
-func TestAttachRejectsNonPhoneParticipant(t *testing.T) {
-	participant := phoneParticipant()
+func TestAttachRejectsOtherParticipants(t *testing.T) {
+	participant := newParticipant()
 	participant.Kind = livekit.ParticipantInfo_STANDARD
 	service := testService(t, &fakeLiveKit{participant: participant}, &fakeMedia{})
 
-	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(t.Context(), telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testParticipantID})
 	if err == nil || !strings.Contains(err.Error(), "not a phone call") {
-		t.Fatalf("expected a not-a-phone error, got %v", err)
+		t.Fatalf("expected a not-a-phone-call error, got %v", err)
 	}
 }
 
@@ -508,7 +508,7 @@ func TestSendDTMFRejectsInvalidKeyBeforeSending(t *testing.T) {
 	}
 }
 
-func TestEndRemovesPhoneAndLeavesRoom(t *testing.T) {
+func TestEndRemovesParticipantAndLeavesRoom(t *testing.T) {
 	fake := &fakeLiveKit{}
 	media := &fakeMedia{}
 	call, err := dial(t, testService(t, fake, media))
@@ -524,40 +524,40 @@ func TestEndRemovesPhoneAndLeavesRoom(t *testing.T) {
 		t.Fatalf("expected one removal, got %v", fake.removed)
 	}
 	if removed := fake.removed[0]; removed.Room != testRoomName || removed.Identity != call.Info().ParticipantIdentities[callsv1.ParticipantKind_PARTICIPANT_KIND_SIP] {
-		t.Errorf("expected only the phone to be removed, got %v", removed)
+		t.Errorf("expected only the participant to be removed, got %v", removed)
 	}
 	if !media.closed() {
 		t.Error("expected the agent to leave the room")
 	}
 }
 
-func TestEndSucceedsWhenPhoneAlreadyLeft(t *testing.T) {
+func TestEndSucceedsWhenParticipantAlreadyLeft(t *testing.T) {
 	fake := &fakeLiveKit{}
 	call, err := dial(t, testService(t, fake, &fakeMedia{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	fake.phoneGone = true
+	fake.participantGone = true
 	if err := call.End(t.Context()); err != nil {
 		t.Fatalf("expected a hung-up call to end without error, got %v", err)
 	}
 }
 
 func TestAttachHangsUpWhenTheAttemptHasExpired(t *testing.T) {
-	fake := &fakeLiveKit{participant: phoneParticipant()}
+	fake := &fakeLiveKit{participant: newParticipant()}
 	service := testService(t, fake, &fakeMedia{})
 
-	// The setup deadline expired before the phone could be removed
+	// The setup deadline expired before the participant could be removed
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := service.Attach(ctx, telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testPhone})
+	_, err := service.Attach(ctx, telephony.InboundRequest{RoomName: testRoomName, ParticipantIdentity: testParticipantID})
 	if err == nil {
 		t.Fatal("expected a participant error")
 	}
 
-	if len(fake.removed) != 1 || fake.removed[0].Identity != testPhone {
-		t.Errorf("expected the phone to be removed, got %v", fake.removed)
+	if len(fake.removed) != 1 || fake.removed[0].Identity != testParticipantID {
+		t.Errorf("expected the participant to be removed, got %v", fake.removed)
 	}
 }

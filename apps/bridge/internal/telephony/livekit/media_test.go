@@ -70,13 +70,13 @@ func TestErrIsNilUntilCallEnds(t *testing.T) {
 	}
 }
 
-func TestPublishDTMFPublishesPhoneDigits(t *testing.T) {
+func TestPublishDTMFPublishesParticipantDigits(t *testing.T) {
 	var published []*callsv1.CallEvent
-	onDataPacket := publishDTMF("test-call", "phone", func(event *callsv1.CallEvent) {
+	onDataPacket := publishDTMF("test-call", "participant", func(event *callsv1.CallEvent) {
 		published = append(published, event)
 	})
 
-	onDataPacket(&livekit.SipDTMF{Digit: "#"}, lksdk.DataReceiveParams{SenderIdentity: "phone"})
+	onDataPacket(&livekit.SipDTMF{Digit: "#"}, lksdk.DataReceiveParams{SenderIdentity: "participant"})
 
 	expected := &callsv1.CallEvent{
 		CallId: "test-call",
@@ -89,12 +89,12 @@ func TestPublishDTMFPublishesPhoneDigits(t *testing.T) {
 
 func TestPublishDTMFIgnoresOtherPackets(t *testing.T) {
 	var published []*callsv1.CallEvent
-	onDataPacket := publishDTMF("test-call", "phone", func(event *callsv1.CallEvent) {
+	onDataPacket := publishDTMF("test-call", "participant", func(event *callsv1.CallEvent) {
 		published = append(published, event)
 	})
 
 	onDataPacket(&livekit.SipDTMF{Digit: "1"}, lksdk.DataReceiveParams{SenderIdentity: "someone-else"})
-	onDataPacket(&lksdk.UserDataPacket{}, lksdk.DataReceiveParams{SenderIdentity: "phone"})
+	onDataPacket(&lksdk.UserDataPacket{}, lksdk.DataReceiveParams{SenderIdentity: "participant"})
 
 	if len(published) != 0 {
 		t.Fatalf("expected no events, got %v", published)

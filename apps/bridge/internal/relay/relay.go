@@ -34,14 +34,11 @@ type Recorder interface {
 	PublishDtmfSent(digits string)
 }
 
-// Connect creates an agent and lets it talk on a call until one of them hangs
-// up, something fails, or ctx is cancelled. Either way, it hangs up.
+// Connect lets an agent talk on a call until someone hangs up, something fails,
+// or ctx is cancelled. It always hangs up before it returns.
 //
-// Connect publishes what happens to the agent, and when each side leaves, so
-// the first to leave is the side that hung up. An agent that joined always
-// leaves, after ParticipantFailed if it failed. The phone leaves once it has hung up.
-// recorder runs on the conversation's goroutine, so each Publish method must
-// return quickly.
+// It publishes what each side does, and whoever hangs up is the first to leave.
+// The recorder must return quickly, because the conversation waits for it.
 //
 // Parameters:
 //   - ctx: ends the conversation early if it is cancelled
@@ -63,7 +60,7 @@ func Connect(ctx context.Context, call telephony.Call, provider agents.Provider,
 			return
 		}
 
-		// Skip a phone that already left
+		// Skip a participant who already left
 		if endedBy != callsv1.EndedBy_ENDED_BY_SIP {
 			recorder.PublishParticipantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP)
 		}

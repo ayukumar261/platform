@@ -53,7 +53,7 @@ type Service struct {
 //   - url: the LiveKit server URL
 //   - apiKey: identifies the bridge to LiveKit
 //   - apiSecret: signs the access tokens for each request and room
-//   - publish: queues each digit that a phone presses
+//   - publish: queues each digit that a participant presses
 //
 // Returns:
 //   - a service that dials outbound calls and attaches to inbound calls
@@ -72,7 +72,7 @@ func New(url, apiKey, apiSecret string, publish events.Publish) *Service {
 // The steps are:
 //  1. Join the room, so that the agent hears the first word.
 //  2. Dial through the trunk and wait for an answer.
-//  3. Wait until the phone can hear the agent.
+//  3. Wait until the participant can hear the agent.
 //
 // If a step fails, Dial hangs up and leaves the room.
 //
@@ -84,14 +84,14 @@ func New(url, apiKey, apiSecret string, publish events.Publish) *Service {
 //   - the answered call
 //   - an error if nobody answers or the audio cannot start
 func (s *Service) Dial(ctx context.Context, request telephony.OutboundRequest) (telephony.Call, error) {
-	phoneIdentity := "phone-" + uuid.NewString()
+	participantIdentity := "participant-" + uuid.NewString()
 	info := telephony.Info{
 		Direction: telephony.Outbound,
 		From:      request.From,
 		To:        request.To,
 		RoomName:  request.RoomName,
 		ParticipantIdentities: map[callsv1.ParticipantKind]string{
-			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   phoneIdentity,
+			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   participantIdentity,
 			callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: "agent-" + uuid.NewString(),
 		},
 	}
@@ -104,21 +104,21 @@ func (s *Service) Dial(ctx context.Context, request telephony.OutboundRequest) (
 	c := &call{transport: room, info: info, rooms: s.rooms}
 
 	// Dial through the trunk and wait for an answer
-	phone, err := s.sip.CreateSIPParticipant(ctx, &livekit.CreateSIPParticipantRequest{
+	participant, err := s.sip.CreateSIPParticipant(ctx, &livekit.CreateSIPParticipantRequest{
 		SipTrunkId:          request.TrunkID,
 		SipNumber:           request.From,
 		SipCallTo:           request.To,
 		RoomName:            info.RoomName,
-		ParticipantIdentity: phoneIdentity,
+		ParticipantIdentity: participantIdentity,
 		WaitUntilAnswered:   true,
 	})
 	if err != nil {
 		// Hang up, in case LiveKit placed the call before failing
 		return nil, errors.Join(fmt.Errorf("dial: %w", err), c.End(context.WithoutCancel(ctx)))
 	}
-	c.info.SIPCallID = phone.SipCallId
+	c.info.SIPCallID = participant.SipCallId
 
-	// Wait until the phone can hear the agent
+	// Wait until the participant can hear the agent
 	if err := room.WaitReady(ctx); err != nil {
 		return nil, errors.Join(err, c.End(context.WithoutCancel(ctx)))
 	}
@@ -128,54 +128,54 @@ func (s *Service) Dial(ctx context.Context, request telephony.OutboundRequest) (
 // Attach joins the room of a call that LiveKit has already answered.
 //
 // The steps are:
-//  1. Find the phone participant, which holds the SIP call ID.
+//  1. Find the participant to get the SIP call ID.
 //  2. Join the room, so that the agent can talk to the caller.
-//  3. Wait until the phone can hear the agent.
+//  3. Wait until the participant can hear the agent.
 //
 // If a step fails, Attach hangs up and leaves the room. It leaves a
-// participant that is not a phone alone.
+// participant that is not a phone call alone.
 //
 // Parameters:
 //   - ctx: stops attaching early if it is cancelled or times out
-//   - request: the numbers, room, and phone participant for the call
+//   - request: the numbers, room, and participant for the call
 //
 // Returns:
 //   - the call
-//   - an error if the participant is not a phone or the audio cannot start
+//   - an error if the participant is not a phone call or the audio cannot start
 func (s *Service) Attach(ctx context.Context, request telephony.InboundRequest) (telephony.Call, error) {
-	phoneIdentity := request.ParticipantIdentity
+	participantIdentity := request.ParticipantIdentity
 	info := telephony.Info{
 		Direction: telephony.Inbound,
 		From:      request.From,
 		To:        request.To,
 		RoomName:  request.RoomName,
 		ParticipantIdentities: map[callsv1.ParticipantKind]string{
-			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   phoneIdentity,
+			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   participantIdentity,
 			callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: "agent-" + uuid.NewString(),
 		},
 	}
 
-	// Find the phone participant, which holds the SIP call ID
-	phone, err := s.rooms.GetParticipant(ctx, &livekit.RoomParticipantIdentity{
+	// Find the participant to get the SIP call ID
+	participant, err := s.rooms.GetParticipant(ctx, &livekit.RoomParticipantIdentity{
 		Room:     info.RoomName,
-		Identity: phoneIdentity,
+		Identity: participantIdentity,
 	})
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("get phone participant: %w", err), hangUp(context.WithoutCancel(ctx), s.rooms, info.RoomName, phoneIdentity))
+		return nil, errors.Join(fmt.Errorf("get participant: %w", err), hangUp(context.WithoutCancel(ctx), s.rooms, info.RoomName, participantIdentity))
 	}
-	if phone.Kind != livekit.ParticipantInfo_SIP {
-		return nil, fmt.Errorf("participant %q is not a phone call", phoneIdentity)
+	if participant.Kind != livekit.ParticipantInfo_SIP {
+		return nil, fmt.Errorf("participant %q is not a phone call", participantIdentity)
 	}
-	info.SIPCallID = phone.Attributes[livekit.AttrSIPCallID]
+	info.SIPCallID = participant.Attributes[livekit.AttrSIPCallID]
 
 	// Join the room, so that the agent can talk to the caller
 	room, err := s.join(ctx, info.RoomName, info.ParticipantIdentities)
 	if err != nil {
-		return nil, errors.Join(err, hangUp(context.WithoutCancel(ctx), s.rooms, info.RoomName, phoneIdentity))
+		return nil, errors.Join(err, hangUp(context.WithoutCancel(ctx), s.rooms, info.RoomName, participantIdentity))
 	}
 	c := &call{transport: room, info: info, rooms: s.rooms}
 
-	// Wait until the phone can hear the agent
+	// Wait until the participant can hear the agent
 	if err := room.WaitReady(ctx); err != nil {
 		return nil, errors.Join(err, c.End(context.WithoutCancel(ctx)))
 	}
@@ -196,8 +196,8 @@ func (c *call) Info() telephony.Info {
 	return c.info
 }
 
-// SendDTMF sends digits to the phone, in order. It checks every digit first,
-// so that a bad sequence sends nothing.
+// SendDTMF sends digits to the participant, in order. It checks every digit
+// first, so that a bad sequence sends nothing.
 //
 // Parameters:
 //   - digits: the digits to send, from 0-9, *, #, and A-D
@@ -223,16 +223,16 @@ func (c *call) SendDTMF(_ context.Context, digits string) error {
 	return nil
 }
 
-// End hangs up by removing the phone from the room, then leaves the room.
+// End hangs up by removing the participant from the room, then leaves the room.
 //
-// It is safe to call more than once, because a phone that already left counts
-// as hung up.
+// It is safe to call more than once, because a participant who already left
+// counts as hung up.
 //
 // Parameters:
 //   - ctx: stops the request early if it is cancelled or times out
 //
 // Returns:
-//   - nil when the phone has left the room
+//   - nil when the participant has left the room
 //   - an error if LiveKit cannot be reached or rejects the request
 func (c *call) End(ctx context.Context) error {
 	err := hangUp(ctx, c.rooms, c.info.RoomName, c.info.ParticipantIdentities[callsv1.ParticipantKind_PARTICIPANT_KIND_SIP])
@@ -243,20 +243,20 @@ func (c *call) End(ctx context.Context) error {
 	return err
 }
 
-// hangUp ends a phone call by removing the phone from its room. A phone that
-// already left counts as hung up.
+// hangUp ends a phone call by removing the participant from its room. A
+// participant who already left counts as hung up.
 //
 // Parameters:
 //   - ctx: stops the request early if it is cancelled or times out
 //   - rooms: the client that removes participants
 //   - roomName: the room that carries the call
-//   - identity: the phone participant to remove
+//   - identity: the participant to remove
 //
 // Returns:
-//   - nil when the phone has left the room
+//   - nil when the participant has left the room
 //   - an error if LiveKit cannot be reached or rejects the request
 func hangUp(ctx context.Context, rooms *lksdk.RoomServiceClient, roomName, identity string) error {
-	// Remove the phone, which hangs up the call
+	// Remove the participant, which hangs up the call
 	ctx, cancel := context.WithTimeout(ctx, hangUpTimeout)
 	defer cancel()
 	_, err := rooms.RemoveParticipant(ctx, &livekit.RoomParticipantIdentity{
@@ -268,7 +268,7 @@ func hangUp(ctx context.Context, rooms *lksdk.RoomServiceClient, roomName, ident
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("remove phone participant: %w", err)
+		return fmt.Errorf("remove participant: %w", err)
 	}
 	return nil
 }

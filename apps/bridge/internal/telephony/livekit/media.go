@@ -34,10 +34,10 @@ const (
 )
 
 type connection struct {
-	room   *lksdk.Room
-	phone  string
-	output *lkmedia.PCMLocalTrack
-	input  audioInput
+	room                *lksdk.Room
+	participantIdentity string
+	output              *lkmedia.PCMLocalTrack
+	input               audioInput
 
 	ready     chan struct{}
 	readyOnce sync.Once
@@ -48,8 +48,8 @@ type connection struct {
 
 // joinRoom connects the agent to a call's room and publishes its audio.
 //
-// Audio only flows between the agent and the phone participant, so the room
-// should hold just this one call.
+// Audio only flows between the agent and the participant, so the room should
+// hold just this one call.
 //
 // Parameters:
 //   - ctx: stops joining early if it is cancelled or times out
@@ -57,18 +57,18 @@ type connection struct {
 //   - apiKey: the LiveKit API key
 //   - apiSecret: the LiveKit API secret
 //   - roomName: the room that carries the call
-//   - identities: the agent to join as, and the phone, who may join later
-//   - publish: queues each digit that the phone presses
+//   - identities: the agent to join as, and the participant, who may join later
+//   - publish: queues each digit that the participant presses
 //
 // Returns:
-//   - the connection; WaitReady reports when the phone can hear the agent
+//   - the connection; WaitReady reports when the participant can hear the agent
 //   - an error if the agent cannot join the room or publish its audio
 func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName string, identities map[callsv1.ParticipantKind]string, publish events.Publish) (transport, error) {
 	c := &connection{
-		phone: identities[callsv1.ParticipantKind_PARTICIPANT_KIND_SIP],
-		input: make(audioInput, 10),
-		ready: make(chan struct{}),
-		done:  make(chan struct{}),
+		participantIdentity: identities[callsv1.ParticipantKind_PARTICIPANT_KIND_SIP],
+		input:               make(audioInput, 10),
+		ready:               make(chan struct{}),
+		done:                make(chan struct{}),
 	}
 
 	// Create the agent's audio track, which plays silence while nothing is queued
@@ -78,15 +78,15 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName string, iden
 	}
 	c.output = output
 
-	// Follow the phone's audio, its digits, and the call's end
+	// Follow the participant's audio, their digits, and the call's end
 	callback := lksdk.NewRoomCallback()
 	callback.OnTrackSubscribed = c.listen
-	callback.OnDataPacket = publishDTMF(telephony.CallID(roomName), c.phone, publish)
+	callback.OnDataPacket = publishDTMF(telephony.CallID(roomName), c.participantIdentity, publish)
 	callback.OnLocalTrackSubscribed = func(*lksdk.LocalTrackPublication, *lksdk.LocalParticipant) {
 		c.readyOnce.Do(func() { close(c.ready) })
 	}
 	callback.OnParticipantDisconnected = func(participant *lksdk.RemoteParticipant) {
-		if participant.Identity() == c.phone {
+		if participant.Identity() == c.participantIdentity {
 			c.finish(nil)
 		}
 	}
@@ -117,19 +117,20 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName string, iden
 	return c, nil
 }
 
-// publishDTMF makes a callback that publishes each digit the phone presses.
+// publishDTMF makes a callback that publishes each digit the participant
+// presses.
 //
 // Parameters:
 //   - callID: the call that the room carries
-//   - phoneIdentity: the phone participant
+//   - participantIdentity: the participant who presses the digits
 //   - publish: queues the DtmfReceived events
 //
 // Returns:
 //   - a callback for the room's data packets
-func publishDTMF(callID, phoneIdentity string, publish events.Publish) func(lksdk.DataPacket, lksdk.DataReceiveParams) {
+func publishDTMF(callID, participantIdentity string, publish events.Publish) func(lksdk.DataPacket, lksdk.DataReceiveParams) {
 	return func(packet lksdk.DataPacket, params lksdk.DataReceiveParams) {
 		dtmf, ok := packet.(*livekit.SipDTMF)
-		if !ok || params.SenderIdentity != phoneIdentity {
+		if !ok || params.SenderIdentity != participantIdentity {
 			return
 		}
 		publish(&callsv1.CallEvent{
@@ -139,44 +140,45 @@ func publishDTMF(callID, phoneIdentity string, publish events.Publish) func(lksd
 	}
 }
 
-// listen decodes the phone's audio into c.input once LiveKit subscribes to it.
+// listen decodes the participant's audio into c.input once LiveKit subscribes
+// to it.
 //
 // Parameters:
-//   - track: the subscribed track, which is skipped unless it is the phone's audio
-//   - participant: the participant who published the track
+//   - track: the subscribed track, which is skipped unless it is the participant's audio
+//   - participant: whoever published the track
 func (c *connection) listen(track *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, participant *lksdk.RemoteParticipant) {
-	if participant.Identity() != c.phone || track.Kind() != webrtc.RTPCodecTypeAudio {
+	if participant.Identity() != c.participantIdentity || track.Kind() != webrtc.RTPCodecTypeAudio {
 		return
 	}
 
-	// Decode the phone's audio until the call ends
+	// Decode the participant's audio until the call ends
 	_, err := lkmedia.NewPCMRemoteTrack(track, c.input, lkmedia.WithTargetSampleRate(sampleRate))
 	if err != nil {
-		c.finish(fmt.Errorf("decode phone audio: %w", err))
+		c.finish(fmt.Errorf("decode participant audio: %w", err))
 	}
 }
 
-// WaitReady waits until the phone can hear the agent, so that the agent's
-// first words are not lost.
+// WaitReady waits until the participant can hear the agent, so that the
+// agent's first words are not lost.
 //
 // Parameters:
 //   - ctx: stops waiting early if it is cancelled or times out
 //
 // Returns:
-//   - nil once the phone can hear the agent
-//   - an error if the phone leaves first or ctx ends
+//   - nil once the participant can hear the agent
+//   - an error if the participant leaves first or ctx ends
 func (c *connection) WaitReady(ctx context.Context) error {
 	select {
 	case <-c.ready:
 		return nil
 	case <-c.done:
-		return errors.New("phone left before the audio started")
+		return errors.New("participant left before the audio started")
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
 
-// ReadAudio returns the phone's next chunk of audio.
+// ReadAudio returns the participant's next chunk of audio.
 //
 // Parameters:
 //   - ctx: stops waiting early if it is cancelled
@@ -245,7 +247,7 @@ func (c *connection) DrainAudio(ctx context.Context) error {
 	}
 }
 
-// SendDigit sends one DTMF digit to the phone.
+// SendDigit sends one DTMF digit to the participant.
 //
 // Parameters:
 //   - code: the digit's DTMF code
@@ -300,12 +302,12 @@ func (c *connection) finish(err error) {
 
 type audioInput chan []byte
 
-// WriteSample queues one chunk of the phone's audio for ReadAudio. If
+// WriteSample queues one chunk of the participant's audio for ReadAudio. If
 // ReadAudio has fallen behind, as it does before the conversation starts, the
 // chunk is dropped.
 //
 // Parameters:
-//   - sample: the phone's decoded audio
+//   - sample: the participant's decoded audio
 //
 // Returns:
 //   - nil, even when the chunk is dropped

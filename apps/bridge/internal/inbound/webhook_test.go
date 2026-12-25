@@ -81,15 +81,15 @@ func (hook *testWebhook) send(t *testing.T, event *livekit.WebhookEvent, secret 
 	return response.Code
 }
 
-// phoneJoined returns the event LiveKit sends when the dispatch rule places a
-// phone in a room.
+// participantJoined returns the event LiveKit sends when the dispatch rule
+// places a participant in a room.
 //
 // Parameters:
-//   - roomName: the room the phone joins
+//   - roomName: the room the participant joins
 //
 // Returns:
 //   - a participant_joined event for a SIP caller
-func phoneJoined(roomName string) *livekit.WebhookEvent {
+func participantJoined(roomName string) *livekit.WebhookEvent {
 	return &livekit.WebhookEvent{
 		Id:    testEventID,
 		Event: webhook.EventParticipantJoined,
@@ -106,10 +106,10 @@ func phoneJoined(roomName string) *livekit.WebhookEvent {
 	}
 }
 
-func TestWebhookAnswersPhoneInCallRoom(t *testing.T) {
+func TestWebhookAnswersParticipantInCallRoom(t *testing.T) {
 	hook := newTestWebhook()
 
-	if status := hook.send(t, phoneJoined(testRoomName), testAPISecret); status != http.StatusOK {
+	if status := hook.send(t, participantJoined(testRoomName), testAPISecret); status != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", status)
 	}
 
@@ -127,8 +127,8 @@ func TestWebhookAnswersPhoneInCallRoom(t *testing.T) {
 func TestWebhookAnswersRetriedWebhookOnce(t *testing.T) {
 	hook := newTestWebhook()
 
-	hook.send(t, phoneJoined(testRoomName), testAPISecret)
-	hook.send(t, phoneJoined(testRoomName), testAPISecret)
+	hook.send(t, participantJoined(testRoomName), testAPISecret)
+	hook.send(t, participantJoined(testRoomName), testAPISecret)
 
 	if len(hook.answered) != 1 {
 		t.Fatalf("expected one answer, got %+v", hook.answered)
@@ -138,7 +138,7 @@ func TestWebhookAnswersRetriedWebhookOnce(t *testing.T) {
 func TestWebhookIgnoresAgentJoining(t *testing.T) {
 	hook := newTestWebhook()
 
-	event := phoneJoined(testRoomName)
+	event := participantJoined(testRoomName)
 	event.Participant.Kind = livekit.ParticipantInfo_STANDARD
 
 	hook.send(t, event, testAPISecret)
@@ -148,19 +148,19 @@ func TestWebhookIgnoresAgentJoining(t *testing.T) {
 	}
 }
 
-func TestWebhookIgnoresPhoneInOtherRoom(t *testing.T) {
+func TestWebhookIgnoresParticipantInOtherRoom(t *testing.T) {
 	hook := newTestWebhook()
 
-	hook.send(t, phoneJoined("meeting-test"), testAPISecret)
+	hook.send(t, participantJoined("meeting-test"), testAPISecret)
 
 	if len(hook.answered) != 0 {
 		t.Fatalf("expected no answer, got %+v", hook.answered)
 	}
 }
 
-func TestWebhookIgnoresOutboundPhone(t *testing.T) {
+func TestWebhookIgnoresOutboundParticipant(t *testing.T) {
 	hook := newTestWebhook()
-	event := phoneJoined(testRoomName)
+	event := participantJoined(testRoomName)
 	delete(event.Participant.Attributes, livekit.AttrSIPDispatchRuleID)
 
 	hook.send(t, event, testAPISecret)
@@ -172,7 +172,7 @@ func TestWebhookIgnoresOutboundPhone(t *testing.T) {
 
 func TestWebhookIgnoresOtherEvents(t *testing.T) {
 	hook := newTestWebhook()
-	event := phoneJoined(testRoomName)
+	event := participantJoined(testRoomName)
 	event.Event = webhook.EventParticipantLeft
 
 	hook.send(t, event, testAPISecret)
@@ -185,7 +185,7 @@ func TestWebhookIgnoresOtherEvents(t *testing.T) {
 func TestWebhookRejectsWrongSignature(t *testing.T) {
 	hook := newTestWebhook()
 
-	if status := hook.send(t, phoneJoined(testRoomName), "wrong-secret"); status != http.StatusUnauthorized {
+	if status := hook.send(t, participantJoined(testRoomName), "wrong-secret"); status != http.StatusUnauthorized {
 		t.Fatalf("expected status 401, got %d", status)
 	}
 	if len(hook.answered) != 0 {
@@ -227,7 +227,7 @@ func TestWebhookLogsRejectedSignature(t *testing.T) {
 
 	// Sign with a secret that the bridge does not hold
 	hook := newTestWebhook()
-	if status := hook.send(t, phoneJoined(testRoomName), "other-secret"); status != http.StatusUnauthorized {
+	if status := hook.send(t, participantJoined(testRoomName), "other-secret"); status != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", status)
 	}
 

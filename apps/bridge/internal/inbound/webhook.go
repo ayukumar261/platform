@@ -50,7 +50,7 @@ func Webhook(keys auth.KeyProvider, answer func(telephony.InboundRequest)) http.
 			return httperror.Unauthorized("invalid_webhook", "Sign the webhook with this bridge's LiveKit API key.").WithCause(err)
 		}
 
-		// Ignore everything but a phone that the dispatch rule placed in a call's room
+		// Ignore everything but a participant that the dispatch rule placed in a call's room
 		participant := event.GetParticipant()
 		if event.GetEvent() != webhook.EventParticipantJoined ||
 			participant.GetKind() != livekit.ParticipantInfo_SIP ||

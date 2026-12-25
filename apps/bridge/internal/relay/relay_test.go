@@ -389,7 +389,7 @@ func TestConnectClosesSessionWhenCallerHangsUp(t *testing.T) {
 	}
 }
 
-func TestConnectPublishesPhoneLeavingFirstWhenCallerHangsUp(t *testing.T) {
+func TestConnectPublishesParticipantLeavingFirstWhenCallerHangsUp(t *testing.T) {
 	call, session := fakes()
 	call.hangUp()
 
@@ -531,6 +531,6 @@ func TestConnectReportsFailedHangUp(t *testing.T) {
 		t.Fatalf("expected %v, got %v", call.endErr, err)
 	}
 	if slices.Contains(recorder.published, "left PARTICIPANT_KIND_SIP") {
-		t.Errorf("expected no departure for a phone that may still be connected, got %v", recorder.published)
+		t.Errorf("expected no departure for a participant who may still be connected, got %v", recorder.published)
 	}
 }

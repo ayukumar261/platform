@@ -74,12 +74,12 @@ type Info struct {
 type Direction string
 
 // RoomName names the room for an outbound call the way LiveKit's inbound
-// dispatch rule names a room for an inbound call: RoomPrefix, the number of the
-// phone on the other end, and a unique suffix, joined by "_". The suffix is the
-// call ID, so that CallID can read it back.
+// dispatch rule names a room for an inbound call: RoomPrefix, the participant's
+// phone number, and a unique suffix, joined by "_". The suffix is the call ID,
+// so that CallID can read it back.
 //
 // Parameters:
-//   - phoneNumber: the number of the phone on the other end of the call
+//   - phoneNumber: the participant's phone number
 //   - callID: the UUID that the Express API gave the call
 //
 // Returns:

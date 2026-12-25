@@ -55,11 +55,11 @@ func (r *recorder) PublishCallAnswered(sipCallID string, answeredBy callsv1.Answ
 	})
 }
 
-// PublishParticipantJoined publishes ParticipantJoined, once the phone is
-// answered or the agent is ready to talk.
+// PublishParticipantJoined publishes ParticipantJoined, once the participant
+// answers or the agent is ready to talk.
 //
 // Parameters:
-//   - kind: whether the phone or the agent joined
+//   - kind: whether the participant or the agent joined
 func (r *recorder) PublishParticipantJoined(kind callsv1.ParticipantKind) {
 	r.send(&callsv1.CallEvent{
 		Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
@@ -72,7 +72,7 @@ func (r *recorder) PublishParticipantJoined(kind callsv1.ParticipantKind) {
 // PublishParticipantFailed publishes ParticipantFailed with the error's message, and no code yet.
 //
 // Parameters:
-//   - kind: whether the phone or the agent failed
+//   - kind: whether the participant or the agent failed
 //   - err: what went wrong
 func (r *recorder) PublishParticipantFailed(kind callsv1.ParticipantKind, err error) {
 	r.send(&callsv1.CallEvent{
@@ -84,11 +84,11 @@ func (r *recorder) PublishParticipantFailed(kind callsv1.ParticipantKind, err er
 	})
 }
 
-// PublishParticipantLeft publishes ParticipantLeft, once the phone has hung up
-// or the agent's session is over.
+// PublishParticipantLeft publishes ParticipantLeft, once the participant has
+// hung up or the agent's session is over.
 //
 // Parameters:
-//   - kind: whether the phone or the agent left
+//   - kind: whether the participant or the agent left
 func (r *recorder) PublishParticipantLeft(kind callsv1.ParticipantKind) {
 	r.send(&callsv1.CallEvent{
 		Event: &callsv1.CallEvent_ParticipantLeft{ParticipantLeft: &callsv1.ParticipantLeft{

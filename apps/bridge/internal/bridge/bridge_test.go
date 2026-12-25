@@ -23,10 +23,10 @@ import (
 
 // Constants
 const (
-	testRoomName  = "call_+15551234567_aB3xYz9QkLmN"
-	testSIPCallID = "SCL_test"
-	testPhone     = "phone-test"
-	testAgent     = "agent-42"
+	testRoomName      = "call_+15551234567_aB3xYz9QkLmN"
+	testSIPCallID     = "SCL_test"
+	testParticipantID = "participant-test"
+	testAgent         = "agent-42"
 )
 
 // Test Call ID
@@ -95,7 +95,7 @@ type fakeCall struct {
 //   - the call's details
 func (fakeCall) Info() telephony.Info {
 	return telephony.Info{SIPCallID: testSIPCallID, ParticipantIdentities: map[callsv1.ParticipantKind]string{
-		callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testPhone,
+		callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testParticipantID,
 		callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: testAgent,
 	}}
 }
@@ -140,7 +140,7 @@ func (c fakeCall) End(ctx context.Context) error {
 //
 // Parameters:
 //   - participantID: who left
-//   - kind: whether the phone or the agent left
+//   - kind: whether the participant or the agent left
 //
 // Returns:
 //   - the ParticipantLeft event
@@ -353,7 +353,7 @@ func TestDialPublishesFailedDial(t *testing.T) {
 	})
 }
 
-func TestDialPublishesPhoneAnswering(t *testing.T) {
+func TestDialPublishesParticipantAnswering(t *testing.T) {
 	calls := fakeCalls{
 		dial: func(context.Context, telephony.OutboundRequest) (telephony.Call, error) {
 			return fakeCall{end: func(context.Context) error { return nil }}, nil
@@ -405,7 +405,7 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 			AnsweredBy: callsv1.AnsweredBy_ANSWERED_BY_AGENT,
 		}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
-			ParticipantId: testPhone,
+			ParticipantId: testParticipantID,
 			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,
 		}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantFailed{ParticipantFailed: &callsv1.ParticipantFailed{
@@ -413,7 +413,7 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
 			Message:       "agent unavailable",
 		}}},
-		participantLeft(testPhone, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
+		participantLeft(testParticipantID, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{
 			Message: "create agent session: agent unavailable",
 		}}},
@@ -429,7 +429,7 @@ func TestAnswerPublishesAgentHangingUp(t *testing.T) {
 			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
 		}}},
 		participantLeft(testAgent, callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
-		participantLeft(testPhone, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
+		participantLeft(testParticipantID, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: callsv1.EndedBy_ENDED_BY_AGENT}}},
 	})
 }

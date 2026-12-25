@@ -29,7 +29,7 @@ func testRecorder() (*recorder, *[]*callsv1.CallEvent) {
 		callID:  testCallID,
 		agentID: "agent-test",
 		info: telephony.Info{ParticipantIdentities: map[callsv1.ParticipantKind]string{
-			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testPhone,
+			callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testParticipantID,
 			callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: testAgent,
 		}},
 		publish: publish,
@@ -43,10 +43,10 @@ func TestRecorderPublishesEachEvent(t *testing.T) {
 		expected *callsv1.CallEvent
 	}{
 		{
-			name:    "phone joins",
+			name:    "participant joins",
 			publish: func(r *recorder) { r.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP) },
 			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
-				ParticipantId: testPhone,
+				ParticipantId: testParticipantID,
 				Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,
 			}}},
 		},
@@ -82,9 +82,9 @@ func TestRecorderPublishesEachEvent(t *testing.T) {
 			expected: participantLeft(testAgent, callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
 		},
 		{
-			name:     "phone leaves",
+			name:     "participant leaves",
 			publish:  func(r *recorder) { r.PublishParticipantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP) },
-			expected: participantLeft(testPhone, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
+			expected: participantLeft(testParticipantID, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
 		},
 		{
 			name:     "agent speaks",
