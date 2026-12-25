@@ -63,13 +63,12 @@ export async function storeCallEvent(
   // Pick the call columns that this event fills in
   let call: Updateable<Calls> = {};
   switch (event.event.case) {
-    // Record who called whom and when the call started
+    // Record who called whom
     case "callStarted":
       call = {
         direction: DIRECTIONS[event.event.value.direction],
         from: event.event.value.from,
         to: event.event.value.to,
-        startedAt: occurredAt,
       };
       break;
 

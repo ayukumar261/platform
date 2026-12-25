@@ -48,7 +48,7 @@ const PROVIDERS: Record<string, Provider> = { cartesia: Provider.CARTESIA };
  * reach it can request a call, but only to the number allowed above.
  *
  * Acceptance means NATS stored the request, which outlives a bridge restart.
- * It does not mean the phone answered. A saved call without a start time is
+ * It does not mean the phone answered. A saved call without events is
  * queued. It is marked as failed if NATS does not confirm the request, though
  * in rare cases that call can still start.
  * The "Call accepted" log and the bridge's later call logs share one call_id.

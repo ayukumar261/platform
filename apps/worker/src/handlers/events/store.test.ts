@@ -111,7 +111,7 @@ test("call_started creates its call, is saved once, and sets the call's columns"
     [
       'insert into "calls" ("id") values ($1) on conflict ("id") do nothing',
       'insert into "call_events" ("id", "call_id", "type", "occurred_at", "payload") values ($1, $2, $3, $4, $5) on conflict ("id") do nothing',
-      'update "calls" set "direction" = $1, "from" = $2, "to" = $3, "started_at" = $4 where "id" = $5',
+      'update "calls" set "direction" = $1, "from" = $2, "to" = $3 where "id" = $4',
     ],
   );
   assert.deepEqual(queries[1]?.parameters, [
@@ -129,7 +129,6 @@ test("call_started creates its call, is saved once, and sets the call's columns"
     "outbound",
     "+19452412002",
     "+15551234567",
-    OCCURRED_AT,
     CALL_ID,
   ]);
 });

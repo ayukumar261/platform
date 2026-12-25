@@ -51,7 +51,6 @@ export interface Calls {
   failureMessage: string | null;
   from: string | null;
   id: string;
-  startedAt: Timestamp | null;
   to: string | null;
 }
 
