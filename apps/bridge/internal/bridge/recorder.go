@@ -69,21 +69,6 @@ func (r *recorder) PublishParticipantJoined(kind callsv1.ParticipantKind) {
 	})
 }
 
-// PublishParticipantFailed publishes ParticipantFailed with the error's message, and no code yet.
-//
-// Parameters:
-//   - kind: whether the participant or the agent failed
-//   - err: what went wrong
-func (r *recorder) PublishParticipantFailed(kind callsv1.ParticipantKind, err error) {
-	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_ParticipantFailed{ParticipantFailed: &callsv1.ParticipantFailed{
-			ParticipantId: r.info.ParticipantIdentities[kind],
-			Kind:          kind,
-			Message:       err.Error(),
-		}},
-	})
-}
-
 // PublishParticipantLeft publishes ParticipantLeft, once the participant has
 // hung up or the agent's session is over.
 //

@@ -230,15 +230,6 @@ func (r *fakeRecorder) PublishParticipantJoined(kind callsv1.ParticipantKind) {
 	r.published = append(r.published, "joined "+kind.String())
 }
 
-// PublishParticipantFailed records the event with its error.
-//
-// Parameters:
-//   - kind: who failed
-//   - err: what went wrong
-func (r *fakeRecorder) PublishParticipantFailed(kind callsv1.ParticipantKind, err error) {
-	r.published = append(r.published, "failed "+kind.String()+" "+err.Error())
-}
-
 // PublishParticipantLeft records the event.
 //
 // Parameters:
@@ -447,7 +438,7 @@ func TestConnectHangsUpWhenSessionCannotBeCreated(t *testing.T) {
 		t.Fatalf("expected %v, got %v", failure, err)
 	}
 
-	expected := []string{"failed PARTICIPANT_KIND_AGENT agent unavailable", "left PARTICIPANT_KIND_SIP"}
+	expected := []string{"left PARTICIPANT_KIND_SIP"}
 	if !slices.Equal(call.actions, []string{"end"}) || !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected the call to end and %v, got %v and %v", expected, call.actions, recorder.published)
 	}
@@ -465,27 +456,27 @@ func TestConnectHangsUpWhenStartFails(t *testing.T) {
 	}
 }
 
-func TestConnectPublishesStartFailure(t *testing.T) {
+func TestConnectPublishesParticipantLeavingWhenStartFails(t *testing.T) {
 	call, session := fakes()
 	session.startErr = errors.New("agent unavailable")
 
 	recorder := &fakeRecorder{}
 	Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, recorder)
 
-	expected := []string{"failed PARTICIPANT_KIND_AGENT agent unavailable", "left PARTICIPANT_KIND_SIP"}
+	expected := []string{"left PARTICIPANT_KIND_SIP"}
 	if !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected %v, got %v", expected, recorder.published)
 	}
 }
 
-func TestConnectPublishesAgentFailure(t *testing.T) {
+func TestConnectPublishesAgentLeavingWhenItFails(t *testing.T) {
 	call, session := fakes()
 	session.end(errors.New("agent unavailable"))
 
 	recorder := &fakeRecorder{}
 	Connect(t.Context(), call, fakeProvider{session: session}, testAgentID, recorder)
 
-	expected := []string{"joined PARTICIPANT_KIND_AGENT", "failed PARTICIPANT_KIND_AGENT agent unavailable", "left PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_SIP"}
+	expected := []string{"joined PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_AGENT", "left PARTICIPANT_KIND_SIP"}
 	if !slices.Equal(recorder.published, expected) {
 		t.Errorf("expected %v, got %v", expected, recorder.published)
 	}

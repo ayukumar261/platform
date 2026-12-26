@@ -408,11 +408,6 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 			ParticipantId: testParticipantID,
 			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,
 		}}},
-		{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantFailed{ParticipantFailed: &callsv1.ParticipantFailed{
-			ParticipantId: testAgent,
-			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
-			Message:       "agent unavailable",
-		}}},
 		participantLeft(testParticipantID, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{
 			Message: "create agent session: agent unavailable",

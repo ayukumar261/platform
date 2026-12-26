@@ -27,7 +27,6 @@ var AudioFormat = agents.AudioFormat{Encoding: agents.PCM16LE, SampleRate: 16000
 
 type Recorder interface {
 	PublishParticipantJoined(kind callsv1.ParticipantKind)
-	PublishParticipantFailed(kind callsv1.ParticipantKind, err error)
 	PublishParticipantLeft(kind callsv1.ParticipantKind)
 	PublishAgentSaid(text string)
 	PublishAgentHeard(text string)
@@ -68,7 +67,6 @@ func Connect(ctx context.Context, call telephony.Call, provider agents.Provider,
 
 	session, err := provider.NewSession(ctx, agents.SessionConfig{AgentID: agentID, Audio: AudioFormat})
 	if err != nil {
-		recorder.PublishParticipantFailed(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT, err)
 		return callsv1.EndedBy_ENDED_BY_PLATFORM, fmt.Errorf("create agent session: %w", err)
 	}
 	return converse(ctx, call, session, recorder)
@@ -83,8 +81,8 @@ func Connect(ctx context.Context, call telephony.Call, provider agents.Provider,
 //  3. Act on the agent's events until the call or the session ends.
 //
 // The session is over once its events stop. If session.Err says why it failed,
-// converse publishes ParticipantFailed first. Otherwise the agent ended it, so
-// it lets its last words play, as it does when the agent ends the call.
+// converse returns that error. Otherwise the agent ended it, so it lets its
+// last words play, as it does when the agent ends the call.
 //
 // Parameters:
 //   - ctx: ends the conversation early if it is cancelled
@@ -110,7 +108,6 @@ func converse(ctx context.Context, call telephony.Call, session agents.Session, 
 
 	// Start the agent before listening to the caller
 	if err := session.Start(ctx); err != nil {
-		recorder.PublishParticipantFailed(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT, err)
 		return callsv1.EndedBy_ENDED_BY_PLATFORM, fmt.Errorf("start agent session: %w", err)
 	}
 	recorder.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT)
@@ -137,7 +134,6 @@ func converse(ctx context.Context, call telephony.Call, session agents.Session, 
 		case event, ok := <-session.Events():
 			// Stop if the session failed
 			if !ok && session.Err() != nil {
-				recorder.PublishParticipantFailed(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT, session.Err())
 				recorder.PublishParticipantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT)
 				return callsv1.EndedBy_ENDED_BY_PLATFORM, fmt.Errorf("agent session failed: %w", session.Err())
 			}

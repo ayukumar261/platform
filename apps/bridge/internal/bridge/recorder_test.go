@@ -2,7 +2,6 @@ package bridge
 
 import (
 	// Standard Library
-	"errors"
 	"testing"
 
 	// Internal
@@ -58,17 +57,6 @@ func TestRecorderPublishesEachEvent(t *testing.T) {
 			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{
 				ParticipantId: testAgent,
 				Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
-			}}},
-		},
-		{
-			name: "agent fails",
-			publish: func(r *recorder) {
-				r.PublishParticipantFailed(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT, errors.New("agent unavailable"))
-			},
-			expected: &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantFailed{ParticipantFailed: &callsv1.ParticipantFailed{
-				ParticipantId: testAgent,
-				Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT,
-				Message:       "agent unavailable",
 			}}},
 		},
 		{
