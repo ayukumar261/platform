@@ -34,10 +34,9 @@ const (
 )
 
 type connection struct {
-	room                *lksdk.Room
-	participantIdentity string
-	output              *lkmedia.PCMLocalTrack
-	input               audioInput
+	room   *lksdk.Room
+	output *lkmedia.PCMLocalTrack
+	input  audioInput
 
 	ready     chan struct{}
 	readyOnce sync.Once
@@ -64,32 +63,67 @@ type connection struct {
 //   - the connection; WaitReady reports when the participant can hear the agent
 //   - an error if the agent cannot join the room or publish its audio
 func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName string, identities map[callsv1.ParticipantKind]string, publish events.Publish) (transport, error) {
-	c := &connection{
-		participantIdentity: identities[callsv1.ParticipantKind_PARTICIPANT_KIND_SIP],
-		input:               make(audioInput, 10),
-		ready:               make(chan struct{}),
-		done:                make(chan struct{}),
-	}
+	participantIdentity := identities[callsv1.ParticipantKind_PARTICIPANT_KIND_SIP]
+	agentIdentity := identities[callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT]
 
-	// Create the agent's audio track, which plays silence while nothing is queued
+	// Create the agent's audio track
 	output, err := lkmedia.NewPCMLocalTrack(sampleRate, channels, logger.GetLogger())
 	if err != nil {
 		return nil, fmt.Errorf("create agent track: %w", err)
 	}
-	c.output = output
 
-	// Follow the participant's audio, their digits, and the call's end
+	c := &connection{
+		output: output,
+		input:  make(audioInput, 10),
+		ready:  make(chan struct{}),
+		done:   make(chan struct{}),
+	}
+
+	// Listen for room events
 	callback := lksdk.NewRoomCallback()
-	callback.OnTrackSubscribed = c.listen
-	callback.OnDataPacket = publishDTMF(telephony.CallID(roomName), c.participantIdentity, publish)
+
+	// Listen for the participant's audio
+	callback.OnTrackSubscribed = func(track *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, publisher *lksdk.RemoteParticipant) {
+		// Skip other tracks
+		if publisher.Identity() != participantIdentity || track.Kind() != webrtc.RTPCodecTypeAudio {
+			return
+		}
+
+		// Decode the participant's audio
+		_, err := lkmedia.NewPCMRemoteTrack(track, c.input, lkmedia.WithTargetSampleRate(sampleRate))
+		if err != nil {
+			c.finish(fmt.Errorf("decode participant audio: %w", err))
+		}
+	}
+
+	// Watch for the participant's key presses
+	callback.OnDataPacket = func(packet lksdk.DataPacket, params lksdk.DataReceiveParams) {
+		// Skip other packets
+		dtmf, ok := packet.(*livekit.SipDTMF)
+		if !ok || params.SenderIdentity != participantIdentity {
+			return
+		}
+
+		// Publish the key press
+		publish(&callsv1.CallEvent{
+			CallId: telephony.CallID(roomName),
+			Event:  &callsv1.CallEvent_DtmfReceived{DtmfReceived: &callsv1.DtmfReceived{Digits: dtmf.Digit}},
+		})
+	}
+
+	// Note when the participant can hear the agent
 	callback.OnLocalTrackSubscribed = func(*lksdk.LocalTrackPublication, *lksdk.LocalParticipant) {
 		c.readyOnce.Do(func() { close(c.ready) })
 	}
+
+	// End the call when the participant leaves
 	callback.OnParticipantDisconnected = func(participant *lksdk.RemoteParticipant) {
-		if participant.Identity() == c.participantIdentity {
+		if participant.Identity() == participantIdentity {
 			c.finish(nil)
 		}
 	}
+
+	// End the call if LiveKit disconnects
 	callback.OnDisconnected = func() {
 		c.finish(errors.New("disconnected from LiveKit"))
 	}
@@ -100,7 +134,7 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName string, iden
 		APIKey:              apiKey,
 		APISecret:           apiSecret,
 		RoomName:            roomName,
-		ParticipantIdentity: identities[callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT],
+		ParticipantIdentity: agentIdentity,
 	})
 	if err != nil {
 		output.Close()
@@ -115,47 +149,6 @@ func joinRoom(ctx context.Context, url, apiKey, apiSecret, roomName string, iden
 	}
 
 	return c, nil
-}
-
-// publishDTMF makes a callback that publishes each digit the participant
-// presses.
-//
-// Parameters:
-//   - callID: the call that the room carries
-//   - participantIdentity: the participant who presses the digits
-//   - publish: queues the DtmfReceived events
-//
-// Returns:
-//   - a callback for the room's data packets
-func publishDTMF(callID, participantIdentity string, publish events.Publish) func(lksdk.DataPacket, lksdk.DataReceiveParams) {
-	return func(packet lksdk.DataPacket, params lksdk.DataReceiveParams) {
-		dtmf, ok := packet.(*livekit.SipDTMF)
-		if !ok || params.SenderIdentity != participantIdentity {
-			return
-		}
-		publish(&callsv1.CallEvent{
-			CallId: callID,
-			Event:  &callsv1.CallEvent_DtmfReceived{DtmfReceived: &callsv1.DtmfReceived{Digits: dtmf.Digit}},
-		})
-	}
-}
-
-// listen decodes the participant's audio into c.input once LiveKit subscribes
-// to it.
-//
-// Parameters:
-//   - track: the subscribed track, which is skipped unless it is the participant's audio
-//   - participant: whoever published the track
-func (c *connection) listen(track *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, participant *lksdk.RemoteParticipant) {
-	if participant.Identity() != c.participantIdentity || track.Kind() != webrtc.RTPCodecTypeAudio {
-		return
-	}
-
-	// Decode the participant's audio until the call ends
-	_, err := lkmedia.NewPCMRemoteTrack(track, c.input, lkmedia.WithTargetSampleRate(sampleRate))
-	if err != nil {
-		c.finish(fmt.Errorf("decode participant audio: %w", err))
-	}
 }
 
 // WaitReady waits until the participant can hear the agent, so that the
@@ -206,6 +199,7 @@ func (c *connection) ReadAudio(ctx context.Context) ([]byte, error) {
 //   - nil once the audio is queued
 //   - an error if the call has ended
 func (c *connection) WriteAudio(_ context.Context, audio []byte) error {
+	// Convert the bytes to audio samples
 	sample := make(media.PCM16Sample, len(audio)/2)
 	for i := range sample {
 		sample[i] = int16(binary.LittleEndian.Uint16(audio[2*i:]))
@@ -312,11 +306,13 @@ type audioInput chan []byte
 // Returns:
 //   - nil, even when the chunk is dropped
 func (input audioInput) WriteSample(sample media.PCM16Sample) error {
+	// Convert the audio samples to bytes
 	audio := make([]byte, 2*len(sample))
 	for i, value := range sample {
 		binary.LittleEndian.PutUint16(audio[2*i:], uint16(value))
 	}
 
+	// Drop the audio if the queue is full
 	select {
 	case input <- audio:
 	default:
