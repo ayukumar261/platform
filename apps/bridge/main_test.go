@@ -296,7 +296,7 @@ func TestMainServesWebhooksUntilStopped(t *testing.T) {
 	var output strings.Builder
 	var port int
 	for port == 0 && lines.Scan() {
-		output.WriteString(lines.Text() + "\n")
+		fmt.Fprintln(&output, lines.Text())
 		var entry struct {
 			Message string `json:"msg"`
 			Port    int    `json:"port"`
@@ -344,7 +344,10 @@ func TestMainServesWebhooksUntilStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	for lines.Scan() {
-		output.WriteString(lines.Text() + "\n")
+		fmt.Fprintln(&output, lines.Text())
+	}
+	if err := lines.Err(); err != nil {
+		t.Fatalf("read the bridge's logs: %v", err)
 	}
 	if err := command.Wait(); err != nil {
 		t.Fatalf("expected a clean exit, got %v: %s", err, output.String())
