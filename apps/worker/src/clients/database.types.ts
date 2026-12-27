@@ -42,14 +42,8 @@ export interface CallEvents {
 }
 
 export interface Calls {
-  answeredAt: Timestamp | null;
-  answeredBy: string | null;
   createdAt: Generated<Timestamp>;
   direction: string | null;
-  endedAt: Timestamp | null;
-  endedBy: string | null;
-  failureCode: string | null;
-  failureMessage: string | null;
   from: string | null;
   id: string;
   to: string | null;

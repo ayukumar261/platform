@@ -49,8 +49,8 @@ const PROVIDERS: Record<string, Provider> = { cartesia: Provider.CARTESIA };
  *
  * Acceptance means NATS stored the request, which outlives a bridge restart.
  * It does not mean the phone answered. A saved call without events is
- * queued. It is marked as failed if NATS does not confirm the request, though
- * in rare cases that call can still start.
+ * queued. If NATS does not confirm the request, a call_ended event is saved
+ * for the call, though in rare cases that call can still start.
  * The "Call accepted" log and the bridge's later call logs share one call_id.
  *
  * @param database - The PostgreSQL database that stores agents and calls.
@@ -122,16 +122,17 @@ export function createCall(
         providerAgentId: agent.providerAgentId,
       });
     } catch (error) {
-      // Mark the call as failed
+      // Save that the call ended
       if (error instanceof HttpError) {
         await database
-          .updateTable("calls")
-          .set({
-            endedAt: new Date(),
-            failureCode: error.code,
-            failureMessage: error.message,
+          .insertInto("callEvents")
+          .values({
+            id: randomUUID(),
+            callId,
+            type: "call_ended",
+            occurredAt: new Date(),
+            payload: { ended_by: "ENDED_BY_PLATFORM" },
           })
-          .where("id", "=", callId)
           .execute();
       }
       throw error;
@@ -154,7 +155,8 @@ export function createCall(
  * 2. Find the call.
  * 3. Find its events, oldest first, and return both.
  *
- * The transcript is the agent_said and agent_heard events. The worker saves
+ * The events say how the call went, such as when it was answered and who ended
+ * it. The transcript is the agent_said and agent_heard events. The worker saves
  * events shortly after they happen, so a live call can be slightly behind.
  * Fields that are not known yet are null.
  *
@@ -168,19 +170,7 @@ export function getCall(database: Database): RequestHandler {
     // Find the call
     const call = await database
       .selectFrom("calls")
-      .select([
-        "id",
-        "direction",
-        "from",
-        "to",
-        "createdAt",
-        "answeredAt",
-        "answeredBy",
-        "endedAt",
-        "endedBy",
-        "failureCode",
-        "failureMessage",
-      ])
+      .select(["id", "direction", "from", "to", "createdAt"])
       .where("id", "=", request.id)
       .executeTakeFirst();
     if (!call) {

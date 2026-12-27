@@ -1,7 +1,8 @@
-h1:wfSMt4NlMvRZHFDyRTUNqL8iqvFxGeuPS6vBraqdup0=
+h1:avPH8+AFZ+qki0vtyDYXvAs+J71ehaXW5TUjwL3xVqs=
 20261118070206_create_agents.sql h1:UfenQ2N0nTJH/BmcqpRPzfGUOHg0tF4FBnKa/Ipk/vk=
 20261206013148_create_calls.sql h1:YhHbkYXTupNMhxvz+wOh3RvQYoETd9h5bGtOzzn6nCM=
 20261206013159_create_call_events.sql h1:5wgjwhSVafModVG9uGiu1VymxtGXgYaeFNPwUBQ+lBg=
 20261223054044_add_calls_created_at.sql h1:AUf7VC8NJuPxH6fVMeytLcoEhVLSBo4tukT/vi5QVuc=
 20261225154338_drop_calls_started_at.sql h1:JdRKrWiboV0R5ifdWhehCS/n8xtkulTstb1pnSh+bb4=
 20261225155048_add_calls_answered_by.sql h1:nZ7fbR2GBVG1jDSlghafq8ds0zHp0RbcNVHiSVm/v/g=
+20261225164644_drop_calls_state.sql h1:f7i3WQ/r5E5J7sQc9UXuGthWUIQfk1iKF6BCSJ+z1G4=

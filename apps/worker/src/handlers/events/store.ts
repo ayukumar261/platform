@@ -1,21 +1,12 @@
-// Kysely
-import type { Updateable } from "kysely";
-
 // Protobuf
 import { type JsonObject, toJson } from "@bufbuild/protobuf";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 
 // Call Events
-import {
-  AnsweredBy,
-  CallEventSchema,
-  Direction,
-  EndedBy,
-} from "@repo/proto/calls/v1/events";
+import { CallEventSchema, Direction } from "@repo/proto/calls/v1/events";
 
 // Clients
 import type { Database } from "../../clients/database.ts";
-import type { Calls } from "../../clients/database.types.ts";
 
 // Handlers
 import type { ParsedCallEvent } from "./schema.ts";
@@ -25,26 +16,18 @@ const DIRECTIONS: Partial<Record<Direction, string>> = {
   [Direction.INBOUND]: "inbound",
   [Direction.OUTBOUND]: "outbound",
 };
-const ANSWERED_BY: Partial<Record<AnsweredBy, string>> = {
-  [AnsweredBy.AGENT]: "agent",
-  [AnsweredBy.SIP]: "sip",
-};
-const ENDED_BY: Partial<Record<EndedBy, string>> = {
-  [EndedBy.AGENT]: "agent",
-  [EndedBy.SIP]: "sip",
-  [EndedBy.PLATFORM]: "platform",
-};
 
 /**
- * storeCallEvent saves an event and copies its fields onto its call.
+ * storeCallEvent saves an event, and creates its call if it is missing.
  *
  * The steps are:
  * 1. Create the call's row if it is missing.
  * 2. Save the event as JSON unless it is already saved.
- * 3. Set the event's columns on the call's row.
+ * 3. Set the call's direction and numbers if this is call_started.
  *
  * The steps share one transaction. Duplicate or out-of-order events are safe,
- * because each column comes from one event per call.
+ * because only call_started changes the call's columns. How the call went, such
+ * as when it was answered and who ended it, is only in its events.
  *
  * @param database - The database that stores calls.
  * @param event - The checked event.
@@ -64,35 +47,6 @@ export async function storeCallEvent(
     alwaysEmitImplicit: true,
   }) as JsonObject;
   const occurredAt = timestampDate(event.occurredAt);
-
-  // Pick the call columns that this event fills in
-  let call: Updateable<Calls> = {};
-  switch (event.event.case) {
-    // Record who called whom
-    case "callStarted":
-      call = {
-        direction: DIRECTIONS[event.event.value.direction],
-        from: event.event.value.from,
-        to: event.event.value.to,
-      };
-      break;
-
-    // Record when the call was answered and who answered
-    case "callAnswered":
-      call = {
-        answeredAt: occurredAt,
-        answeredBy: ANSWERED_BY[event.event.value.answeredBy],
-      };
-      break;
-
-    // Record when the call ended and who hung up
-    case "callEnded":
-      call = {
-        endedAt: occurredAt,
-        endedBy: ENDED_BY[event.event.value.endedBy],
-      };
-      break;
-  }
 
   await database.transaction().execute(async (transaction) => {
     // Create the call's row if it does not exist yet
@@ -115,11 +69,15 @@ export async function storeCallEvent(
       .onConflict((conflict) => conflict.column("id").doNothing())
       .execute();
 
-    // Fill in the call's columns if this event sets any
-    if (Object.keys(call).length > 0) {
+    // Record who called whom
+    if (event.event.case === "callStarted") {
       await transaction
         .updateTable("calls")
-        .set(call)
+        .set({
+          direction: DIRECTIONS[event.event.value.direction],
+          from: event.event.value.from,
+          to: event.event.value.to,
+        })
         .where("id", "=", event.callId)
         .execute();
     }

@@ -36,7 +36,7 @@ export function parseCallEvent(data: Uint8Array): ParsedCallEvent {
   if (!event.occurredAt) throw new Error("Missing occurred_at");
   if (!event.event.case) throw new Error("Missing payload");
 
-  // Reject values that the calls table does not accept
+  // Reject unspecified values
   if (
     event.event.case === "callStarted" &&
     !DIRECTIONS.includes(event.event.value.direction)

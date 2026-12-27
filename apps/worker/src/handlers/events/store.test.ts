@@ -134,7 +134,7 @@ test("call_started creates its call, is saved once, and sets the call's columns"
   ]);
 });
 
-test("call_answered sets the call's answer time and who answered it", async () => {
+test("call_answered is saved with who answered and leaves the call unchanged", async () => {
   const { database, queries } = fakeDatabase();
 
   await storeCallEvent(
@@ -145,14 +145,15 @@ test("call_answered sets the call's answer time and who answered it", async () =
     }),
   );
 
-  assert.equal(
-    queries[2]?.sql,
-    'update "calls" set "answered_at" = $1, "answered_by" = $2 where "id" = $3',
-  );
-  assert.deepEqual(queries[2]?.parameters, [OCCURRED_AT, "agent", CALL_ID]);
+  assert.equal(queries.length, 2);
+  assert.deepEqual(queries[1]?.parameters.slice(2), [
+    "call_answered",
+    OCCURRED_AT,
+    { sip_call_id: "sip_123", answered_by: "ANSWERED_BY_AGENT" },
+  ]);
 });
 
-test("call_ended sets the call's end time and who ended it", async () => {
+test("call_ended is saved with who ended the call and leaves it unchanged", async () => {
   const { database, queries } = fakeDatabase();
 
   await storeCallEvent(
@@ -160,11 +161,12 @@ test("call_ended sets the call's end time and who ended it", async () => {
     callEvent({ case: "callEnded", value: { endedBy: EndedBy.SIP } }),
   );
 
-  assert.equal(
-    queries[2]?.sql,
-    'update "calls" set "ended_at" = $1, "ended_by" = $2 where "id" = $3',
-  );
-  assert.deepEqual(queries[2]?.parameters, [OCCURRED_AT, "sip", CALL_ID]);
+  assert.equal(queries.length, 2);
+  assert.deepEqual(queries[1]?.parameters.slice(2), [
+    "call_ended",
+    OCCURRED_AT,
+    { ended_by: "ENDED_BY_SIP" },
+  ]);
 });
 
 test("agent_said is saved with its text and leaves the call unchanged", async () => {

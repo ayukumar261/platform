@@ -172,7 +172,7 @@ test("POST /call saves the call, queues it, and returns its ID", async (t) => {
   );
 });
 
-test("POST /call marks the call as failed when NATS does not confirm it", async (t) => {
+test("POST /call saves a call_ended event when NATS does not confirm the call", async (t) => {
   const { database, queries } = fakeDatabase([STORED_AGENT]);
   const url = await listen(
     t,
@@ -189,19 +189,18 @@ test("POST /call marks the call as failed when NATS does not confirm it", async 
   );
 
   assert.equal(response.status, 503);
-  const insert = queries.find(({ sql }) => sql.startsWith("insert"));
-  const update = queries.at(-1);
+  const call = queries.find(({ sql }) => sql.startsWith('insert into "calls"'));
+  const event = queries.at(-1);
   assert.equal(
-    update?.sql,
-    'update "calls" set "ended_at" = $1, "failure_code" = $2, "failure_message" = $3 where "id" = $4',
+    event?.sql,
+    'insert into "call_events" ("id", "call_id", "type", "occurred_at", "payload") values ($1, $2, $3, $4, $5)',
   );
-  const [endedAt, ...rest] = update.parameters;
-  assert.ok(endedAt instanceof Date);
-  assert.deepEqual(rest, [
-    "nats_unavailable",
-    "Test failure.",
-    insert?.parameters[0],
-  ]);
+  const [id, callId, type, occurredAt, payload] = event.parameters;
+  assert.match(String(id), UUID);
+  assert.equal(callId, call?.parameters[0]);
+  assert.equal(type, "call_ended");
+  assert.ok(occurredAt instanceof Date);
+  assert.deepEqual(payload, { ended_by: "ENDED_BY_PLATFORM" });
 });
 
 test("POST /call does not queue a call that cannot be saved", async (t) => {
@@ -341,12 +340,6 @@ test("GET /call/:id returns the call with its events and transcript", async (t) 
         from: PHONE_NUMBER,
         to: ALLOWED_PHONE_NUMBER,
         created_at: new Date("2026-12-24T10:00:00Z"),
-        answered_at: new Date("2026-12-24T10:00:05Z"),
-        answered_by: "sip",
-        ended_at: null,
-        ended_by: null,
-        failure_code: null,
-        failure_message: null,
       },
     ],
     [
@@ -377,12 +370,6 @@ test("GET /call/:id returns the call with its events and transcript", async (t) 
     from: PHONE_NUMBER,
     to: ALLOWED_PHONE_NUMBER,
     createdAt: "2026-12-24T10:00:00.000Z",
-    answeredAt: "2026-12-24T10:00:05.000Z",
-    answeredBy: "sip",
-    endedAt: null,
-    endedBy: null,
-    failureCode: null,
-    failureMessage: null,
     events: [
       {
         id: "event-1",
@@ -409,7 +396,7 @@ test("GET /call/:id returns the call with its events and transcript", async (t) 
 });
 
 test("GET /call/:id returns no events for a queued call", async (t) => {
-  const { database } = fakeDatabase([{ id: CALL_ID, answered_at: null }]);
+  const { database } = fakeDatabase([{ id: CALL_ID, direction: "outbound" }]);
   const url = await listen(
     t,
     createApp(database, async () => {}),
@@ -418,7 +405,7 @@ test("GET /call/:id returns no events for a queued call", async (t) => {
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     id: CALL_ID,
-    answeredAt: null,
+    direction: "outbound",
     events: [],
   });
 });
