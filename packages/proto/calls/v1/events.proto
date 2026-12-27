@@ -5,7 +5,7 @@ package calls.v1;
 import "google/protobuf/timestamp.proto";
 
 message CallEvent {
-  reserved 17 to 19, 25;
+  reserved 17 to 19, 24, 25;
 
   string id = 1;
   string call_id = 2;
@@ -15,7 +15,6 @@ message CallEvent {
     CallStarted call_started = 10;
     CallAnswered call_answered = 11;
     CallEnded call_ended = 12;
-    CallFailed call_failed = 24;
     ParticipantJoined participant_joined = 13;
     ParticipantLeft participant_left = 14;
     DtmfSent dtmf_sent = 15;
@@ -38,11 +37,6 @@ message CallAnswered {
 
 message CallEnded {
   EndedBy ended_by = 1;
-}
-
-message CallFailed {
-  string code = 1;
-  string message = 2;
 }
 
 message ParticipantJoined {

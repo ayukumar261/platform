@@ -167,26 +167,6 @@ test("call_ended sets the call's end time and who ended it", async () => {
   assert.deepEqual(queries[2]?.parameters, [OCCURRED_AT, "sip", CALL_ID]);
 });
 
-test("call_failed ends the call and leaves out an empty failure code", async () => {
-  const { database, queries } = fakeDatabase();
-
-  await storeCallEvent(
-    database,
-    callEvent({ case: "callFailed", value: { message: "dial outbound call" } }),
-  );
-
-  assert.deepEqual(queries[1]?.parameters[4], {
-    code: "",
-    message: "dial outbound call",
-  });
-  assert.deepEqual(queries[2]?.parameters, [
-    OCCURRED_AT,
-    null,
-    "dial outbound call",
-    CALL_ID,
-  ]);
-});
-
 test("agent_said is saved with its text and leaves the call unchanged", async () => {
   const { database, queries } = fakeDatabase();
 

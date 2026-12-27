@@ -72,7 +72,7 @@ type Consumer struct {
 // Parameters:
 //   - url: the NATS server's address
 //   - dial: starts one call in the background, and must return quickly
-//   - publish: queues the CallFailed event of a rejected request
+//   - publish: queues the CallEnded event of a rejected request
 //
 // Returns:
 //   - a consumer for call requests
@@ -146,7 +146,7 @@ func (c *Consumer) read(ctx context.Context) error {
 // handle takes one call request off the queue, then dials it.
 //
 // The steps are:
-//  1. Check the request. If it is invalid, mark its call as failed and drop it.
+//  1. Check the request. If it is invalid, end its call and drop it.
 //  2. Acknowledge it, and wait for NATS to confirm.
 //  3. Dial it.
 //
@@ -161,11 +161,11 @@ func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
 	if err != nil {
 		slog.Error("Call request rejected", "call_id", callID, "error", err)
 
-		// Mark the call as failed
+		// End the call
 		if callID != "" {
 			c.publish(&callsv1.CallEvent{
 				CallId: callID,
-				Event:  &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{Message: err.Error()}},
+				Event:  &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: callsv1.EndedBy_ENDED_BY_PLATFORM}},
 			})
 		}
 		if err := message.Term(); err != nil {

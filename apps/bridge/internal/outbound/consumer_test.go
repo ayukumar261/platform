@@ -163,7 +163,7 @@ func TestHandleLeavesRequestInQueueWhenStopping(t *testing.T) {
 	}
 }
 
-func TestHandleFailsAndDropsInvalidRequests(t *testing.T) {
+func TestHandleEndsAndDropsInvalidRequests(t *testing.T) {
 	for name, change := range map[string]func(*callsv1.CallRequest){
 		"call ID":           func(r *callsv1.CallRequest) { r.CallId = "wrong" },
 		"from number":       func(r *callsv1.CallRequest) { r.From = "" },
@@ -185,7 +185,7 @@ func TestHandleFailsAndDropsInvalidRequests(t *testing.T) {
 				t.Fatalf("expected a log line that names the %s without a number, got %q", name, line)
 			}
 
-			// Check that the call is marked as failed if its ID is known
+			// Check that the call ends if its ID is known
 			if name == "call ID" {
 				if len(published) != 0 {
 					t.Fatalf("expected no event without a call ID, got %v", published)
@@ -195,9 +195,8 @@ func TestHandleFailsAndDropsInvalidRequests(t *testing.T) {
 			if len(published) != 1 || published[0].CallId != callID {
 				t.Fatalf("expected one event for the call, got %v", published)
 			}
-			message := published[0].GetCallFailed().GetMessage()
-			if !strings.Contains(message, name) || strings.Contains(message, "555") {
-				t.Fatalf("expected a CallFailed that names the %s without a number, got %q", name, message)
+			if endedBy := published[0].GetCallEnded().GetEndedBy(); endedBy != callsv1.EndedBy_ENDED_BY_PLATFORM {
+				t.Fatalf("expected the platform to end the call, got %s", endedBy)
 			}
 		})
 	}

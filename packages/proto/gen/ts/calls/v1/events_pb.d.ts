@@ -53,12 +53,6 @@ export declare type CallEvent = Message<"calls.v1.CallEvent"> & {
     case: "callEnded";
   } | {
     /**
-     * @generated from field: calls.v1.CallFailed call_failed = 24;
-     */
-    value: CallFailed;
-    case: "callFailed";
-  } | {
-    /**
      * @generated from field: calls.v1.ParticipantJoined participant_joined = 13;
      */
     value: ParticipantJoined;
@@ -164,27 +158,6 @@ export declare type CallEnded = Message<"calls.v1.CallEnded"> & {
  * Use `create(CallEndedSchema)` to create a new message.
  */
 export declare const CallEndedSchema: GenMessage<CallEnded>;
-
-/**
- * @generated from message calls.v1.CallFailed
- */
-export declare type CallFailed = Message<"calls.v1.CallFailed"> & {
-  /**
-   * @generated from field: string code = 1;
-   */
-  code: string;
-
-  /**
-   * @generated from field: string message = 2;
-   */
-  message: string;
-};
-
-/**
- * Describes the message calls.v1.CallFailed.
- * Use `create(CallFailedSchema)` to create a new message.
- */
-export declare const CallFailedSchema: GenMessage<CallFailed>;
 
 /**
  * @generated from message calls.v1.ParticipantJoined

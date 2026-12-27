@@ -92,15 +92,6 @@ export async function storeCallEvent(
         endedBy: ENDED_BY[event.event.value.endedBy],
       };
       break;
-
-    // Record when the call ended and why it failed
-    case "callFailed":
-      call = {
-        endedAt: occurredAt,
-        failureCode: event.event.value.code || null,
-        failureMessage: event.event.value.message || null,
-      };
-      break;
   }
 
   await database.transaction().execute(async (transaction) => {

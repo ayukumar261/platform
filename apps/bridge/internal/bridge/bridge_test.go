@@ -347,9 +347,7 @@ func TestDialPublishesFailedDial(t *testing.T) {
 			From:      "+15550000000",
 			To:        "+15551234567",
 		}}},
-		{CallId: testCallID, Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{
-			Message: "dial outbound call: busy",
-		}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: callsv1.EndedBy_ENDED_BY_PLATFORM}}},
 	})
 }
 
@@ -409,9 +407,7 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 			Kind:          callsv1.ParticipantKind_PARTICIPANT_KIND_SIP,
 		}}},
 		participantLeft(testParticipantID, callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
-		{CallId: testCallID, Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{
-			Message: "create agent session: agent unavailable",
-		}}},
+		{CallId: testCallID, Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: callsv1.EndedBy_ENDED_BY_PLATFORM}}},
 	})
 }
 

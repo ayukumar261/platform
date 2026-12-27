@@ -63,9 +63,8 @@ func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) e
 	call, err := b.calls.Attach(setup, request)
 	cancel()
 	if err != nil {
-		err = fmt.Errorf("attach inbound call: %w", err)
-		recorder.PublishCallFailed(err)
-		return err
+		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM)
+		return fmt.Errorf("attach inbound call: %w", err)
 	}
 
 	return b.talk(ctx, call, callsv1.AnsweredBy_ANSWERED_BY_AGENT, recorder)
@@ -87,9 +86,8 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 
 	trunkID, ok := b.trunkIDs[request.Carrier]
 	if !ok {
-		err := fmt.Errorf("unknown carrier %q", request.Carrier)
-		recorder.PublishCallFailed(err)
-		return err
+		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM)
+		return fmt.Errorf("unknown carrier %q", request.Carrier)
 	}
 
 	// Call the number from a new room, giving up if nobody answers in time
@@ -102,17 +100,16 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 	})
 	cancel()
 	if err != nil {
-		err = fmt.Errorf("dial outbound call: %w", err)
-		recorder.PublishCallFailed(err)
-		return err
+		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM)
+		return fmt.Errorf("dial outbound call: %w", err)
 	}
 
 	return b.talk(ctx, call, callsv1.AnsweredBy_ANSWERED_BY_SIP, recorder)
 }
 
 // talk lets the call's agent talk, returns when the call ends, and publishes
-// how the call ended. relay.Connect publishes what happens in between. A
-// call that fails while the bridge stops counts as ended by the platform.
+// who ended it. relay.Connect publishes what happens in between. A call that
+// fails counts as ended by the platform.
 //
 // Parameters:
 //   - ctx: hangs up early if it is cancelled
@@ -129,13 +126,6 @@ func (b *Bridge) talk(ctx context.Context, call telephony.Call, answeredBy calls
 	recorder.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP)
 
 	endedBy, err := relay.Connect(ctx, call, b.agents, recorder.agentID, recorder)
-	switch {
-	case err == nil:
-		recorder.PublishCallEnded(endedBy)
-	case ctx.Err() != nil:
-		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM)
-	case err != nil:
-		recorder.PublishCallFailed(err)
-	}
+	recorder.PublishCallEnded(endedBy)
 	return err
 }

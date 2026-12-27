@@ -123,16 +123,6 @@ func (r *recorder) PublishCallEnded(endedBy callsv1.EndedBy) {
 	})
 }
 
-// PublishCallFailed publishes CallFailed with the error's message, and no code yet.
-//
-// Parameters:
-//   - err: why the call failed
-func (r *recorder) PublishCallFailed(err error) {
-	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_CallFailed{CallFailed: &callsv1.CallFailed{Message: err.Error()}},
-	})
-}
-
 // send publishes one of the call's events.
 //
 // Parameters:
