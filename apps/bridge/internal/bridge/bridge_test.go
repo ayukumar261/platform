@@ -24,7 +24,6 @@ import (
 // Constants
 const (
 	testRoomName      = "call_+15551234567_aB3xYz9QkLmN"
-	testSIPCallID     = "SCL_test"
 	testParticipantID = "participant-test"
 	testAgent         = "agent-42"
 )
@@ -94,7 +93,7 @@ type fakeCall struct {
 // Returns:
 //   - the call's details
 func (fakeCall) Info() telephony.Info {
-	return telephony.Info{SIPCallID: testSIPCallID, ParticipantIdentities: map[callsv1.ParticipantKind]string{
+	return telephony.Info{ParticipantIdentities: map[callsv1.ParticipantKind]string{
 		callsv1.ParticipantKind_PARTICIPANT_KIND_SIP:   testParticipantID,
 		callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT: testAgent,
 	}}
@@ -369,7 +368,6 @@ func TestDialPublishesParticipantAnswering(t *testing.T) {
 
 	expectEvents(t, published[1:2], []*callsv1.CallEvent{
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{
-			SipCallId:  testSIPCallID,
 			AnsweredBy: callsv1.AnsweredBy_ANSWERED_BY_SIP,
 		}}},
 	})
@@ -399,7 +397,6 @@ func TestAnswerPublishesFailedAgentSetup(t *testing.T) {
 			To:        "+16692011081",
 		}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{
-			SipCallId:  testSIPCallID,
 			AnsweredBy: callsv1.AnsweredBy_ANSWERED_BY_AGENT,
 		}}},
 		{CallId: testCallID, Event: &callsv1.CallEvent_ParticipantJoined{ParticipantJoined: &callsv1.ParticipantJoined{

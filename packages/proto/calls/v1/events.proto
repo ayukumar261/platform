@@ -31,7 +31,6 @@ message CallStarted {
 }
 
 message CallAnswered {
-  string sip_call_id = 1;
   AnsweredBy answered_by = 2;
 }
 

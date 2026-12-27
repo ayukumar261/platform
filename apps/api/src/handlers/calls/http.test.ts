@@ -347,7 +347,7 @@ test("GET /call/:id returns the call with its events and transcript", async (t) 
         id: "event-1",
         type: "call_answered",
         occurred_at: new Date("2026-12-24T10:00:05Z"),
-        payload: { sip_call_id: "sip_123", answered_by: "ANSWERED_BY_SIP" },
+        payload: { answered_by: "ANSWERED_BY_SIP" },
       },
       {
         id: "event-2",
@@ -375,7 +375,7 @@ test("GET /call/:id returns the call with its events and transcript", async (t) 
         id: "event-1",
         type: "call_answered",
         occurredAt: "2026-12-24T10:00:05.000Z",
-        payload: { sipCallId: "sip_123", answeredBy: "ANSWERED_BY_SIP" },
+        payload: { answeredBy: "ANSWERED_BY_SIP" },
       },
       {
         id: "event-2",

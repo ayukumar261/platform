@@ -47,11 +47,10 @@ func (r *recorder) PublishCallStarted(direction callsv1.Direction, from, to stri
 // PublishCallAnswered publishes CallAnswered, before the agent joins.
 //
 // Parameters:
-//   - sipCallID: LiveKit's ID for the SIP call
 //   - answeredBy: who answered the call
-func (r *recorder) PublishCallAnswered(sipCallID string, answeredBy callsv1.AnsweredBy) {
+func (r *recorder) PublishCallAnswered(answeredBy callsv1.AnsweredBy) {
 	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{SipCallId: sipCallID, AnsweredBy: answeredBy}},
+		Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{AnsweredBy: answeredBy}},
 	})
 }
 

@@ -122,7 +122,7 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 //   - an error if the agent or the call fails
 func (b *Bridge) talk(ctx context.Context, call telephony.Call, answeredBy callsv1.AnsweredBy, recorder *recorder) error {
 	recorder.info = call.Info()
-	recorder.PublishCallAnswered(recorder.info.SIPCallID, answeredBy)
+	recorder.PublishCallAnswered(answeredBy)
 	recorder.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP)
 
 	endedBy, err := relay.Connect(ctx, call, b.agents, recorder.agentID, recorder)

@@ -547,7 +547,6 @@ func (x *CallStarted) GetTo() string {
 
 type CallAnswered struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	SipCallId     string                 `protobuf:"bytes,1,opt,name=sip_call_id,json=sipCallId,proto3" json:"sip_call_id,omitempty"`
 	AnsweredBy    AnsweredBy             `protobuf:"varint,2,opt,name=answered_by,json=answeredBy,proto3,enum=calls.v1.AnsweredBy" json:"answered_by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -581,13 +580,6 @@ func (x *CallAnswered) ProtoReflect() protoreflect.Message {
 // Deprecated: Use CallAnswered.ProtoReflect.Descriptor instead.
 func (*CallAnswered) Descriptor() ([]byte, []int) {
 	return file_calls_v1_events_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *CallAnswered) GetSipCallId() string {
-	if x != nil {
-		return x.SipCallId
-	}
-	return ""
 }
 
 func (x *CallAnswered) GetAnsweredBy() AnsweredBy {
@@ -948,9 +940,8 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\vCallStarted\x121\n" +
 	"\tdirection\x18\x01 \x01(\x0e2\x13.calls.v1.DirectionR\tdirection\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\"e\n" +
-	"\fCallAnswered\x12\x1e\n" +
-	"\vsip_call_id\x18\x01 \x01(\tR\tsipCallId\x125\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\"E\n" +
+	"\fCallAnswered\x125\n" +
 	"\vanswered_by\x18\x02 \x01(\x0e2\x14.calls.v1.AnsweredByR\n" +
 	"answeredBy\"9\n" +
 	"\tCallEnded\x12,\n" +

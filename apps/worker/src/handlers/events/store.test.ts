@@ -141,7 +141,7 @@ test("call_answered is saved with who answered and leaves the call unchanged", a
     database,
     callEvent({
       case: "callAnswered",
-      value: { sipCallId: "sip_123", answeredBy: AnsweredBy.AGENT },
+      value: { answeredBy: AnsweredBy.AGENT },
     }),
   );
 
@@ -149,7 +149,7 @@ test("call_answered is saved with who answered and leaves the call unchanged", a
   assert.deepEqual(queries[1]?.parameters.slice(2), [
     "call_answered",
     OCCURRED_AT,
-    { sip_call_id: "sip_123", answered_by: "ANSWERED_BY_AGENT" },
+    { answered_by: "ANSWERED_BY_AGENT" },
   ]);
 });
 

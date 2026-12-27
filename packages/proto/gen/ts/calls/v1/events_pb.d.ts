@@ -127,11 +127,6 @@ export declare const CallStartedSchema: GenMessage<CallStarted>;
  */
 export declare type CallAnswered = Message<"calls.v1.CallAnswered"> & {
   /**
-   * @generated from field: string sip_call_id = 1;
-   */
-  sipCallId: string;
-
-  /**
    * @generated from field: calls.v1.AnsweredBy answered_by = 2;
    */
   answeredBy: AnsweredBy;
