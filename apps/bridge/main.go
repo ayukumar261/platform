@@ -52,7 +52,7 @@ func main() {
 	// Read the settings from the environment
 	configuration, err := loadConfiguration("../../.env")
 	if err != nil {
-		fatal("Load configuration failed", err)
+		fatal("Load configuration failed")
 	}
 
 	// Create the client that talks to LiveKit
@@ -67,7 +67,7 @@ func main() {
 	err = inbound.Setup(ctx, sipClient)
 	cancel()
 	if err != nil {
-		fatal("LiveKit inbound setup failed", err)
+		fatal("LiveKit inbound setup failed")
 	}
 	slog.Info("LiveKit inbound setup succeeded")
 
@@ -77,14 +77,14 @@ func main() {
 	trunkIDs, err := outbound.Setup(ctx, sipClient, kamailioAddress)
 	cancel()
 	if err != nil {
-		fatal("LiveKit outbound setup failed", err)
+		fatal("LiveKit outbound setup failed")
 	}
 	slog.Info("LiveKit outbound setup succeeded")
 
 	// Publish each call's events to NATS JetStream
 	publisher, err := events.New(configuration.NATSURL)
 	if err != nil {
-		fatal("Connect to NATS failed", err)
+		fatal("Connect to NATS failed")
 	}
 	defer publisher.Close()
 
@@ -105,10 +105,10 @@ func main() {
 	var calls sync.WaitGroup
 	answer := func(request telephony.InboundRequest) {
 		calls.Go(func() {
-			logger := slog.With("direction", telephony.Inbound, "call_id", telephony.CallID(request.RoomName), "provider", provider.Name(), "provider_agent_id", inbound.AgentID)
+			logger := slog.With("call_id", telephony.CallID(request.RoomName))
 			logger.Info("Call started")
 			if err := bridge.Answer(running, request); err != nil {
-				logger.Error("Call failed", "error", err)
+				logger.Error("Call failed")
 				return
 			}
 			logger.Info("Call ended")
@@ -117,10 +117,10 @@ func main() {
 
 	dial := func(request outbound.Request) {
 		calls.Go(func() {
-			logger := slog.With("direction", telephony.Outbound, "call_id", telephony.CallID(request.RoomName), "provider", request.Provider, "provider_agent_id", request.ProviderAgentID)
+			logger := slog.With("call_id", telephony.CallID(request.RoomName))
 			logger.Info("Call started")
 			if err := bridge.Dial(running, request); err != nil {
-				logger.Error("Call failed", "error", err)
+				logger.Error("Call failed")
 				return
 			}
 			logger.Info("Call ended")
@@ -130,7 +130,7 @@ func main() {
 	// Dial queued call requests
 	consumer, err := outbound.NewConsumer(configuration.NATSURL, dial, publisher.Publish)
 	if err != nil {
-		fatal("Connect to NATS failed", err)
+		fatal("Connect to NATS failed")
 	}
 	calls.Go(func() { consumer.Run(running) })
 
@@ -150,33 +150,32 @@ func main() {
 	}
 	listener, err := net.Listen("tcp", net.JoinHostPort("", configuration.BridgePort))
 	if err != nil {
-		fatal("Listen for HTTP requests failed", err)
+		fatal("Listen for HTTP requests failed")
 	}
 	go func() {
 		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-			fatal("Serve HTTP requests failed", err)
+			fatal("Serve HTTP requests failed")
 		}
 	}()
-	slog.Info("Listening for HTTP requests", "port", listener.Addr().(*net.TCPAddr).Port)
+	slog.Info("Listening for HTTP requests")
 
 	// Wait for the stop signal, then let calls in progress hang up
 	<-running.Done()
 
 	// Finish requests in progress first, so that no call starts once the wait begins
 	if err := server.Shutdown(context.Background()); err != nil {
-		slog.Error("Stop HTTP server failed", "error", err)
+		slog.Error("Stop HTTP server failed")
 	}
 	calls.Wait()
 	slog.Info("Bridge stopped")
 }
 
-// fatal logs why the bridge cannot keep running, then exits with status 1.
+// fatal logs what stopped the bridge, then exits with status 1.
 //
 // Parameters:
 //   - message: what failed, such as "LiveKit inbound setup failed"
-//   - err: why it failed
-func fatal(message string, err error) {
-	slog.Error(message, "error", err)
+func fatal(message string) {
+	slog.Error(message)
 	os.Exit(1)
 }
 

@@ -100,20 +100,15 @@ func TestHandlerSendsAndLogsRejection(t *testing.T) {
 		t.Fatalf("unexpected envelope %q %q", code, message)
 	}
 	entry := readEntry(t, logs)
-	if entry["level"] != "WARN" || entry["msg"] != "Request rejected" || entry["path"] != "/call" || entry["code"] != "unauthorized" {
+	if entry["level"] != "WARN" || entry["msg"] != "Request rejected" {
 		t.Fatalf("unexpected log line %v", entry)
 	}
 }
 
-func TestHandlerLogsCause(t *testing.T) {
-	logs := captureLogs(t)
-
-	send(func(http.ResponseWriter, *http.Request) error {
-		return Unauthorized("invalid_webhook", "Sign the webhook.").WithCause(errors.New("signature mismatch"))
-	})
-
-	if entry := readEntry(t, logs); entry["error"] != "signature mismatch" {
-		t.Fatalf("expected the cause in the log line, got %v", entry)
+func TestWithCauseKeepsCause(t *testing.T) {
+	cause := errors.New("signature mismatch")
+	if err := Unauthorized("invalid_webhook", "Sign the webhook.").WithCause(cause); !errors.Is(err, cause) {
+		t.Fatalf("expected %v underneath, got %v", cause, err)
 	}
 }
 
@@ -131,7 +126,7 @@ func TestHandlerHidesUnexpectedErrors(t *testing.T) {
 		t.Fatalf("expected internal_error, got %q", code)
 	}
 	entry := readEntry(t, logs)
-	if entry["level"] != "ERROR" || entry["msg"] != "Request failed" || entry["error"] != "private detail" {
+	if entry["level"] != "ERROR" || entry["msg"] != "Request failed" {
 		t.Fatalf("unexpected log line %v", entry)
 	}
 }

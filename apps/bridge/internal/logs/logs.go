@@ -17,7 +17,7 @@ import (
 // as the API, including the lines that LiveKit, pion, and net/http write.
 //
 // The steps are:
-//  1. Write slog's lines as JSON, with UTC times and "error" for errors.
+//  1. Write slog's lines as JSON, with UTC times, "message", and "error".
 //  2. Log lines from the standard log package, such as net/http's, at WARN.
 //  3. Send the LiveKit SDK's lines, which include pion's, through slog.
 //
@@ -32,6 +32,11 @@ func Setup(w io.Writer) {
 			// Write the time in UTC
 			if len(groups) == 0 && field.Key == slog.TimeKey {
 				field.Value = slog.StringValue(field.Value.Time().UTC().Format("2006-01-02T15:04:05.000Z"))
+			}
+
+			// Rename "msg" to "message"
+			if len(groups) == 0 && field.Key == slog.MessageKey {
+				field.Key = "message"
 			}
 
 			// Rename "err" to "error"

@@ -132,7 +132,6 @@ test("an event that cannot be stored is sent again after a delay", async (t) => 
 
   assert.deepEqual(settled, ["nak 5000"]);
   const entry = JSON.parse(String(print.mock.calls[0]?.arguments[0]));
-  assert.equal(entry.msg, "Store call event failed");
-  assert.equal(entry.call_id, "20bcefc3-f22d-5e65-a10c-ab17eb921376");
+  assert.equal(entry.message, "Store call event failed");
   assert.equal(entry.error, "connection refused");
 });

@@ -78,13 +78,12 @@ function causeChain(error: unknown): Array<{ name: string; code?: string }> {
  * response. A response that has already started is ended instead, because its
  * status has already been sent.
  *
- * Every error is logged with the method, path, status, code, and sender, the
- * same fields as the bridge's httperror.Handler. A rejected request is logged
- * as "Request rejected" at WARN. A status of 500 or above is logged as
- * "Request failed" at ERROR, with the error class, the error's context, its
- * causes, and its stack frames. An error's context and causes never reach the
- * caller. No message is logged, because a message can repeat a request body
- * or a credential.
+ * Every error is logged with the method, path, status, code, and sender. A
+ * rejected request is logged as "Request rejected" at WARN. A status of 500 or
+ * above is logged as "Request failed" at ERROR, with the error class, the
+ * error's context, its causes, and its stack frames. An error's context and
+ * causes never reach the caller. No message is logged, because a message can
+ * repeat a request body or a credential.
  *
  * @param error - The failure thrown by a route or by body parsing.
  * @param req - The request whose method, path, and sender are logged.

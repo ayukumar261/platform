@@ -92,18 +92,18 @@ func NewConsumer(url string, dial func(Request), publish events.Publish) (*Consu
 }
 
 // Run dials the queued call requests until ctx is cancelled, then disconnects.
-// If NATS or the queue is unavailable, it logs the error and tries again.
+// If NATS or the queue is unavailable, it logs that and tries again.
 //
 // Parameters:
 //   - ctx: stops taking requests once it is cancelled
 func (c *Consumer) Run(ctx context.Context) {
 	defer c.conn.Close()
 	for {
-		err := c.read(ctx)
+		c.read(ctx)
 		if ctx.Err() != nil {
 			return
 		}
-		slog.Error("Read call requests failed", "error", err)
+		slog.Error("Read call requests failed")
 
 		// Wait before retrying
 		select {
@@ -159,7 +159,7 @@ func (c *Consumer) read(ctx context.Context) error {
 func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
 	callID, request, err := parseRequest(message.Data())
 	if err != nil {
-		slog.Error("Call request rejected", "call_id", callID, "error", err)
+		slog.Error("Call request rejected", "call_id", callID)
 
 		// End the call
 		if callID != "" {
@@ -169,7 +169,7 @@ func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
 			})
 		}
 		if err := message.Term(); err != nil {
-			slog.Error("Drop call request failed", "error", err)
+			slog.Error("Drop call request failed", "call_id", callID)
 		}
 		return
 	}
@@ -183,7 +183,7 @@ func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
 	acknowledge, cancel := context.WithTimeout(context.WithoutCancel(ctx), ackTimeout)
 	defer cancel()
 	if err := message.DoubleAck(acknowledge); err != nil {
-		slog.Error("Acknowledge call request failed", "call_id", callID, "error", err)
+		slog.Error("Acknowledge call request failed", "call_id", callID)
 		return
 	}
 
@@ -191,7 +191,7 @@ func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
 }
 
 // parseRequest decodes a call request and checks that it can be dialed. Its
-// errors leave out the phone numbers, because they are logged and stored.
+// errors leave out the phone numbers, so that they are safe to log.
 //
 // Parameters:
 //   - data: the Protobuf bytes from the API

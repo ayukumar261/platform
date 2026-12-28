@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 )
 
@@ -100,7 +99,7 @@ func ServiceUnavailable(code, message string) *Error {
 	return &Error{Status: http.StatusServiceUnavailable, Code: code, Message: message}
 }
 
-// WithCause keeps the failure underneath e, which is logged but never sent.
+// WithCause keeps the failure underneath e, which is never sent.
 //
 // Parameters:
 //   - cause: the failure that led to e
@@ -128,8 +127,7 @@ func (e *Error) Unwrap() error {
 	return e.Cause
 }
 
-// Handler runs serve, and sends and logs any error it returns, the way the
-// API's errorHandler does.
+// Handler runs serve, and sends and logs any error it returns.
 //
 // The steps are:
 //  1. Run serve, which writes its own response when it succeeds.
@@ -137,9 +135,8 @@ func (e *Error) Unwrap() error {
 //  3. Send any other error as a generic HTTP 500, without its message.
 //  4. Log "Request rejected" at WARN, or "Request failed" at ERROR for a 5xx.
 //
-// The log line names the method, path, status, code, sender, and cause, so
-// that one search covers every endpoint. Headers that serve sets before it
-// returns an error, such as WWW-Authenticate, are sent with the envelope.
+// Headers that serve sets before it returns an error, such as
+// WWW-Authenticate, are sent with the envelope.
 //
 // Parameters:
 //   - serve: handles one request, and returns an error instead of writing one
@@ -159,21 +156,11 @@ func Handler(serve func(http.ResponseWriter, *http.Request) error) http.Handler 
 			known = &Error{Status: http.StatusInternalServerError, Code: "internal_error", Message: "An unexpected error occurred.", Cause: err}
 		}
 
-		// Log the sender's address without its port, as the API does
-		remote, _, splitErr := net.SplitHostPort(r.RemoteAddr)
-		if splitErr != nil {
-			remote = r.RemoteAddr
-		}
-
 		level, message := slog.LevelWarn, "Request rejected"
 		if known.Status >= http.StatusInternalServerError {
 			level, message = slog.LevelError, "Request failed"
 		}
-		fields := []any{"method", r.Method, "path", r.URL.Path, "status", known.Status, "code", known.Code, "remote", remote}
-		if known.Cause != nil {
-			fields = append(fields, "error", known.Cause)
-		}
-		slog.Log(r.Context(), level, message, fields...)
+		slog.Log(r.Context(), level, message)
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(known.Status)

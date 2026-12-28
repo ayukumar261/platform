@@ -173,16 +173,12 @@ func TestHandleEndsAndDropsInvalidRequests(t *testing.T) {
 		"provider agent ID": func(r *callsv1.CallRequest) { r.ProviderAgentId = " " },
 	} {
 		t.Run(name, func(t *testing.T) {
-			logs := captureLogs(t)
 			request := callRequestMessage()
 			change(request)
 
 			steps, _, published := handleRequest(t.Context(), t, request, nil)
 			if !slices.Equal(steps, []string{"drop"}) {
 				t.Fatalf("expected the request to be dropped, got %v", steps)
-			}
-			if line := logs.String(); !strings.Contains(line, name) || strings.Contains(line, "555") {
-				t.Fatalf("expected a log line that names the %s without a number, got %q", name, line)
 			}
 
 			// Check that the call ends if its ID is known
@@ -199,6 +195,19 @@ func TestHandleEndsAndDropsInvalidRequests(t *testing.T) {
 				t.Fatalf("expected the platform to end the call, got %s", endedBy)
 			}
 		})
+	}
+}
+
+func TestParseRequestNamesInvalidFieldWithoutNumber(t *testing.T) {
+	request := callRequestMessage()
+	request.To = "5551234567"
+	data, err := proto.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := parseRequest(data); err == nil || !strings.Contains(err.Error(), "to number") || strings.Contains(err.Error(), "555") {
+		t.Fatalf("expected an error that names the to number without it, got %v", err)
 	}
 }
 

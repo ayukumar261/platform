@@ -24,8 +24,7 @@ const recentWebhooks = 1024
 //
 // answer must return quickly, because LiveKit waits for the response. LiveKit
 // delivers a webhook again if a delivery fails, so a call is answered only
-// once. httperror.Handler sends and logs every rejection, with the reason that
-// the signature check failed.
+// once. httperror.Handler sends and logs every rejection.
 //
 // Parameters:
 //   - keys: the LiveKit API keys that sign the webhooks

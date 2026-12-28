@@ -216,7 +216,7 @@ test("a rejected request is logged as a warning without its body", async (t) => 
 
   const [entry] = logs();
   assert.equal(entry?.level, "WARN");
-  assert.equal(entry?.msg, "Request rejected");
+  assert.equal(entry?.message, "Request rejected");
   assert.equal(entry?.path, "/call");
   assert.equal(entry?.status, 403);
   assert.equal(entry?.code, "destination_not_allowed");
@@ -246,7 +246,7 @@ test("unexpected errors receive a generic 500 without leaking their details", as
   // Check that the log names the failing route and the error class
   const [entry] = logs();
   assert.equal(entry?.level, "ERROR");
-  assert.equal(entry?.msg, "Request failed");
+  assert.equal(entry?.message, "Request failed");
   assert.equal(entry?.method, "POST");
   assert.equal(entry?.path, "/call");
   assert.equal(entry?.error, "Error");
@@ -352,7 +352,7 @@ test("a call we could not confirm names the NATS failure under it", async (t) =>
   assert.ok(!JSON.stringify(entry).includes("private-detail"));
 });
 
-test("an accepted call records its agent and call ID without the number", async (t) => {
+test("an accepted call records its agent without the number", async (t) => {
   const logs = captureLogs(t);
   const publish = t.mock.fn(async () => {});
   const { database } = fakeDatabase([STORED_AGENT]);
@@ -362,12 +362,10 @@ test("an accepted call records its agent and call ID without the number", async 
     JSON.stringify({ to: ALLOWED_PHONE_NUMBER, agentId: AGENT_ID }),
   );
   assert.equal(response.status, 202);
-  const { callId } = (await response.json()) as { callId: string };
 
   // Check that the log ties the call to its agent without the number
   const [entry] = logs();
-  assert.equal(entry?.msg, "Call accepted");
-  assert.equal(entry?.call_id, callId);
+  assert.equal(entry?.message, "Call accepted");
   assert.equal(entry?.agent_id, AGENT_ID);
   assert.equal(entry?.provider, "cartesia");
   assert.equal(entry?.provider_agent_id, "agent_123");

@@ -25,6 +25,6 @@ test("a failure after the response started is logged and ends the response", (t)
   assert.equal(next.mock.callCount(), 0);
   const entry = JSON.parse(String(print.mock.calls[0]?.arguments[0]));
   assert.equal(entry.level, "ERROR");
-  assert.equal(entry.msg, "Request failed");
+  assert.equal(entry.message, "Request failed");
   assert.equal(entry.path, "/call");
 });

@@ -51,7 +51,6 @@ export function handleCallEvent(
     } catch (error) {
       log.error("Store call event failed", {
         event_id: event.id,
-        call_id: event.callId,
         error: error instanceof Error ? error.message : String(error),
       });
       message.nak(RETRY_DELAY);

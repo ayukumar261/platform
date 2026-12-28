@@ -56,8 +56,11 @@ func New(url string) (*Publisher, error) {
 	jetStream, err := jetstream.New(conn,
 		jetstream.WithPublishAsyncMaxPending(maxPending),
 		jetstream.WithPublishAsyncTimeout(ackTimeout),
-		jetstream.WithPublishAsyncErrHandler(func(_ jetstream.JetStream, message *nats.Msg, err error) {
-			slog.Error("Publish call event failed", "subject", message.Subject, "event_id", message.Header.Get(jetstream.MsgIDHeader), "error", err)
+		jetstream.WithPublishAsyncErrHandler(func(_ jetstream.JetStream, message *nats.Msg, _ error) {
+			// Read the call ID from the event
+			var event callsv1.CallEvent
+			proto.Unmarshal(message.Data, &event)
+			slog.Error("Publish call event failed", "call_id", event.CallId)
 		}),
 	)
 	if err != nil {
@@ -76,14 +79,14 @@ func New(url string) (*Publisher, error) {
 func (p *Publisher) Publish(event *callsv1.CallEvent) {
 	message, err := encode(event)
 	if err != nil {
-		slog.Error("Encode call event failed", "call_id", event.GetCallId(), "error", err)
+		slog.Error("Encode call event failed", "call_id", event.GetCallId())
 		return
 	}
 
 	// Drop the event rather than hold up the call when too many are waiting
 	_, err = p.jetStream.PublishMsgAsync(message, jetstream.WithStallWait(stallWait))
 	if err != nil {
-		slog.Error("Publish call event failed", "subject", message.Subject, "event_id", event.Id, "error", err)
+		slog.Error("Publish call event failed", "call_id", event.CallId)
 	}
 }
 
@@ -136,7 +139,7 @@ func (p *Publisher) Close() {
 	select {
 	case <-p.jetStream.PublishAsyncComplete():
 	case <-time.After(ackTimeout):
-		slog.Error("Timed out waiting for call events", "pending", p.jetStream.PublishAsyncPending())
+		slog.Error("Confirm call events failed")
 	}
 	p.conn.Close()
 }

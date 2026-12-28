@@ -61,7 +61,7 @@ func TestSetupWritesLibraryLinesAsJSON(t *testing.T) {
 	if stamp, _ := entries[0]["time"].(string); len(stamp) != len("2026-01-02T15:04:05.000Z") || stamp[len(stamp)-1] != 'Z' {
 		t.Fatalf("expected a UTC time with milliseconds, got %v", entries[0]["time"])
 	}
-	if entries[1]["level"] != "WARN" || entries[1]["msg"] != "http: TLS handshake error" {
+	if entries[1]["level"] != "WARN" || entries[1]["message"] != "http: TLS handshake error" {
 		t.Fatalf("expected the standard log line at WARN, got %v", entries[1])
 	}
 }

@@ -33,8 +33,7 @@ export const log = {
 /**
  * write prints one log line as JSON, in the same format as the bridge's slog.
  *
- * Every line has time, level, and msg first, then the fields, so that one
- * query can search the API and the bridge for the same call_id.
+ * Every line has time, level, and message first, then the fields.
  *
  * @param level - The severity, spelled the way slog spells it.
  * @param message - What happened.
@@ -49,7 +48,7 @@ function write(
     JSON.stringify({
       time: new Date().toISOString(),
       level,
-      msg: message,
+      message,
       ...fields,
     }),
   );

@@ -51,7 +51,6 @@ const PROVIDERS: Record<string, Provider> = { cartesia: Provider.CARTESIA };
  * It does not mean the phone answered. A saved call without events is
  * queued. If NATS does not confirm the request, a call_ended event is saved
  * for the call, though in rare cases that call can still start.
- * The "Call accepted" log and the bridge's later call logs share one call_id.
  *
  * @param database - The PostgreSQL database that stores agents and calls.
  * @param publish - Queues a call for the bridge.
@@ -138,7 +137,6 @@ export function createCall(
       throw error;
     }
     log.info("Call accepted", {
-      call_id: callId,
       agent_id: request.agentId,
       provider: agent.provider,
       provider_agent_id: agent.providerAgentId,
