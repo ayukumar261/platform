@@ -2,6 +2,7 @@ package events
 
 import (
 	// Standard Library
+	"slices"
 	"testing"
 	"time"
 
@@ -102,6 +103,23 @@ func TestEncodeFillsInIDAndTime(t *testing.T) {
 	// Check the event has a time
 	if err := event.OccurredAt.CheckValid(); err != nil {
 		t.Errorf("expected a valid time: %v", err)
+	}
+}
+
+func TestEncodeMakesIDsInOrder(t *testing.T) {
+	// Encode many events
+	var ids []string
+	for range 1000 {
+		event := newAgentSaidEvent()
+		if _, err := encode(event); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, event.Id)
+	}
+
+	// Check the IDs are in order
+	if !slices.IsSorted(ids) {
+		t.Errorf("expected IDs in order, got %v", ids)
 	}
 }
 
