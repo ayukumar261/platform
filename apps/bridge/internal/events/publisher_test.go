@@ -8,6 +8,9 @@ import (
 	// Call Events
 	callsv1 "proto/gen/go/calls/v1"
 
+	// UUID
+	"github.com/google/uuid"
+
 	// NATS
 	"github.com/nats-io/nats.go/jetstream"
 
@@ -17,118 +20,143 @@ import (
 )
 
 // Constants
-const testEventID = "0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e"
+const (
+	testCallID  = "7f89fb58-646e-44f1-b91c-a430c06bc912"
+	testEventID = "0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e"
+)
 
-// agentSaid returns an event without an ID or a time.
+// newAgentSaidEvent returns an event without an ID or a time.
 //
 // Returns:
-//   - an agent_said event for call-42
-func agentSaid() *callsv1.CallEvent {
+//   - an agent_said event that can be published
+func newAgentSaidEvent() *callsv1.CallEvent {
 	return &callsv1.CallEvent{
-		CallId: "call-42",
+		CallId: testCallID,
 		Event:  &callsv1.CallEvent_AgentSaid{AgentSaid: &callsv1.AgentSaid{Text: "Hello"}},
 	}
 }
 
 func TestEncodeNamesSubjectAfterPayload(t *testing.T) {
-	message, err := encode(agentSaid())
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Start with an event for what the agent said
+	event := newAgentSaidEvent()
 
-	if message.Subject != "calls.v1.agent_said" {
-		t.Errorf("expected subject calls.v1.agent_said, got %s", message.Subject)
-	}
-	if stream := message.Header.Get(jetstream.ExpectedStreamHeader); stream != "CALL_EVENTS" {
-		t.Errorf("expected stream CALL_EVENTS, got %q", stream)
-	}
-}
-
-func TestEncodeFillsInIDAndTime(t *testing.T) {
-	event := agentSaid()
+	// Encode the event
 	message, err := encode(event)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if event.Id == "" || message.Header.Get(jetstream.MsgIDHeader) != event.Id {
-		t.Errorf("expected the message ID to be the new event ID, got %q and %q", message.Header.Get(jetstream.MsgIDHeader), event.Id)
+	// Check the subject
+	if message.Subject != "calls.v1.agent_said" {
+		t.Errorf("expected subject calls.v1.agent_said, got %s", message.Subject)
 	}
+
+	// Check the stream
+	if name := message.Header.Get(jetstream.ExpectedStreamHeader); name != "CALL_EVENTS" {
+		t.Errorf("expected stream CALL_EVENTS, got %q", name)
+	}
+}
+
+func TestEncodeWritesProtobuf(t *testing.T) {
+	// Start with an event for what the agent said
+	event := newAgentSaidEvent()
+
+	// Encode the event
+	message, err := encode(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Decode the message
+	var decoded callsv1.CallEvent
+	if err := proto.Unmarshal(message.Data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+
+	// Check the event is the same
+	if !proto.Equal(&decoded, event) {
+		t.Errorf("expected %v, got %v", event, &decoded)
+	}
+}
+
+func TestEncodeFillsInIDAndTime(t *testing.T) {
+	// Start with an event without an ID or a time
+	event := newAgentSaidEvent()
+
+	// Encode the event
+	message, err := encode(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Check the event has a new ID
+	if err := uuid.Validate(event.Id); err != nil {
+		t.Errorf("expected a UUID, got %q", event.Id)
+	}
+
+	// Check the message has the same ID
+	if id := message.Header.Get(jetstream.MsgIDHeader); id != event.Id {
+		t.Errorf("expected message ID %q, got %q", event.Id, id)
+	}
+
+	// Check the event has a time
 	if err := event.OccurredAt.CheckValid(); err != nil {
 		t.Errorf("expected a valid time: %v", err)
 	}
 }
 
 func TestEncodeKeepsGivenIDAndTime(t *testing.T) {
+	// Start with an event that has an ID and a time
 	occurredAt := timestamppb.New(time.Unix(1720000000, 0))
-	event := agentSaid()
+	event := newAgentSaidEvent()
 	event.Id = testEventID
 	event.OccurredAt = occurredAt
 
+	// Encode the event
 	message, err := encode(event)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if event.Id != testEventID || message.Header.Get(jetstream.MsgIDHeader) != testEventID {
-		t.Errorf("expected the message ID to stay %q, got %q and %q", testEventID, message.Header.Get(jetstream.MsgIDHeader), event.Id)
+	// Check the event has the same ID
+	if event.Id != testEventID {
+		t.Errorf("expected event ID %q, got %q", testEventID, event.Id)
 	}
+
+	// Check the message has the same ID
+	if id := message.Header.Get(jetstream.MsgIDHeader); id != testEventID {
+		t.Errorf("expected message ID %q, got %q", testEventID, id)
+	}
+
+	// Check the event has the same time
 	if !proto.Equal(event.OccurredAt, occurredAt) {
 		t.Errorf("expected time %v, got %v", occurredAt, event.OccurredAt)
 	}
 }
 
-func TestEncodeKeepsIDAcrossPublishes(t *testing.T) {
-	event := agentSaid()
-	first, err := encode(event)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := encode(event)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	firstID := first.Header.Get(jetstream.MsgIDHeader)
-	secondID := second.Header.Get(jetstream.MsgIDHeader)
-	if firstID == "" || secondID != firstID {
-		t.Errorf("expected one stable message ID, got %q then %q", firstID, secondID)
-	}
-}
-
-func TestEncodeRejectsNonUUIDID(t *testing.T) {
-	event := agentSaid()
-	event.Id = "EV_test"
-
-	if _, err := encode(event); err == nil {
-		t.Fatal("expected a non-UUID event ID to be rejected")
-	}
-}
-
-func TestEncodeWritesProtobuf(t *testing.T) {
-	event := agentSaid()
-	message, err := encode(event)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var decoded callsv1.CallEvent
-	if err := proto.Unmarshal(message.Data, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if !proto.Equal(&decoded, event) {
-		t.Errorf("expected %v, got %v", event, &decoded)
-	}
-}
-
-func TestEncodeRejectsIncompleteEvents(t *testing.T) {
-	for _, event := range []*callsv1.CallEvent{
-		nil,
-		{CallId: "call-42"},
-		{Event: &callsv1.CallEvent_ParticipantLeft{ParticipantLeft: &callsv1.ParticipantLeft{}}},
+func TestEncodeRejectsInvalidEvents(t *testing.T) {
+	// List the change that makes each event invalid
+	for name, change := range map[string]func(*callsv1.CallEvent){
+		"missing call ID":  func(e *callsv1.CallEvent) { e.CallId = "" },
+		"missing payload":  func(e *callsv1.CallEvent) { e.Event = nil },
+		"invalid event ID": func(e *callsv1.CallEvent) { e.Id = "EV_test" },
 	} {
-		if _, err := encode(event); err == nil {
-			t.Errorf("expected an error for %v", event)
-		}
+		t.Run(name, func(t *testing.T) {
+			// Start with an invalid event
+			event := newAgentSaidEvent()
+			change(event)
+
+			// Check the event is rejected
+			if _, err := encode(event); err == nil {
+				t.Errorf("expected an error for %v", event)
+			}
+		})
+	}
+}
+
+func TestEncodeRejectsMissingEvent(t *testing.T) {
+	// Encode without an event
+	if _, err := encode(nil); err == nil {
+		t.Error("expected an error for a missing event")
 	}
 }

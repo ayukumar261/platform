@@ -2,42 +2,29 @@ package logs
 
 import (
 	// Standard Library
-	"bytes"
 	"encoding/json"
 	"errors"
 	"log"
 	"log/slog"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	// Logr
 	"github.com/go-logr/logr"
 )
 
-// readEntries decodes each JSON log line that a test wrote.
+// setup runs Setup for one test.
 //
 // Parameters:
-//   - t: fails the test if a line is not JSON
-//   - logs: the buffer that received the log lines
+//   - t: restores the earlier loggers when the test ends
 //
 // Returns:
-//   - one map per log line, in the order they were written
-func readEntries(t *testing.T, logs *bytes.Buffer) []map[string]any {
+//   - the buffer that receives the log lines
+func setup(t *testing.T) *strings.Builder {
 	t.Helper()
-	var entries []map[string]any
-	decoder := json.NewDecoder(logs)
-	for decoder.More() {
-		var entry map[string]any
-		if err := decoder.Decode(&entry); err != nil {
-			t.Fatal(err)
-		}
-		entries = append(entries, entry)
-	}
-	return entries
-}
-
-func TestSetupWritesLibraryLinesAsJSON(t *testing.T) {
-	var logs bytes.Buffer
+	var logs strings.Builder
 	previous := slog.Default()
 	Setup(&logs)
 	t.Cleanup(func() {
@@ -46,22 +33,65 @@ func TestSetupWritesLibraryLinesAsJSON(t *testing.T) {
 		log.SetOutput(os.Stderr)
 		log.SetFlags(log.LstdFlags)
 	})
+	return &logs
+}
 
-	// Write the way LiveKit's logr adapter and net/http do
-	logr.FromSlogHandler(slog.Default().Handler()).Error(errors.New("no route"), "Could not connect")
+// expectLog fails the test unless only the expected line was logged.
+//
+// Parameters:
+//   - t: fails the test on a mismatch
+//   - logs: the buffer that received the log lines
+//   - expected: the log line, without its time
+func expectLog(t *testing.T, logs *strings.Builder, expected string) {
+	t.Helper()
+	_, line, _ := strings.Cut(strings.TrimSpace(logs.String()), ",")
+	if line != expected {
+		t.Errorf("expected log line %s, got %s", expected, line)
+	}
+}
+
+func TestSetupWritesLiveKitLines(t *testing.T) {
+	// Start with the logger that LiveKit uses
+	logs := setup(t)
+	logger := logr.FromSlogHandler(slog.Default().Handler())
+
+	// Log an error
+	logger.Error(errors.New("no route"), "Could not connect")
+
+	// Check what was logged
+	expectLog(t, logs, `"level":"ERROR","message":"Could not connect","error":"no route"}`)
+}
+
+func TestSetupWritesStandardLogLines(t *testing.T) {
+	// Start with the logger that net/http uses
+	logs := setup(t)
+
+	// Log a warning
 	log.Print("http: TLS handshake error")
 
-	entries := readEntries(t, &logs)
-	if len(entries) != 2 {
-		t.Fatalf("expected two JSON lines, got %v", entries)
+	// Check what was logged
+	expectLog(t, logs, `"level":"WARN","message":"http: TLS handshake error"}`)
+}
+
+func TestSetupWritesTimeInUTC(t *testing.T) {
+	// Log a line
+	logs := setup(t)
+	slog.Info("Bridge started")
+
+	// Read the time from the line
+	var line struct {
+		Time string `json:"time"`
 	}
-	if entries[0]["level"] != "ERROR" || entries[0]["error"] != "no route" {
-		t.Fatalf("expected logr's error under error, got %v", entries[0])
+	if err := json.Unmarshal([]byte(logs.String()), &line); err != nil {
+		t.Fatal(err)
 	}
-	if stamp, _ := entries[0]["time"].(string); len(stamp) != len("2026-01-02T15:04:05.000Z") || stamp[len(stamp)-1] != 'Z' {
-		t.Fatalf("expected a UTC time with milliseconds, got %v", entries[0]["time"])
+
+	// Check the time is now in UTC
+	logged, err := time.Parse("2006-01-02T15:04:05.000Z", line.Time)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if entries[1]["level"] != "WARN" || entries[1]["message"] != "http: TLS handshake error" {
-		t.Fatalf("expected the standard log line at WARN, got %v", entries[1])
+	if time.Since(logged).Abs() > time.Minute {
+		t.Errorf("expected the current time in UTC, got %s", line.Time)
 	}
 }

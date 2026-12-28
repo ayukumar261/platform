@@ -2,10 +2,9 @@ package reconcile
 
 import (
 	// Standard Library
-	"io"
-	"net/http"
+	"context"
 	"net/http/httptest"
-	"strings"
+	"slices"
 	"testing"
 
 	// LiveKit
@@ -14,95 +13,68 @@ import (
 
 	// Protobuf
 	"google.golang.org/protobuf/proto"
+
+	// Twirp
+	"github.com/twitchtv/twirp"
 )
 
 // Constants
 const (
-	testTrunkID = "ST_test"
-	testRuleID  = "SDR_test"
-	testNumber  = "+15550000001"
-	newNumber   = "+15550000002"
-	testAddress = "kamailio:5060"
+	testAPIKey     = "test-api-key"
+	testAPISecret  = "test-api-secret"
+	testTrunkID    = "ST_test"
+	testRuleID     = "SDR_test"
+	testNumber     = "+15550000001"
+	testAddress    = "kamailio:5060"
+	testRoomPrefix = "call"
 )
 
 type fakeLiveKit struct {
-	t        *testing.T
-	rejects  bool
+	livekit.SIP
+	err      error
 	requests []proto.Message
 }
 
-// ServeHTTP records each update request, and answers it like LiveKit does.
-//
-// It fails every update when rejects is set, and returns 404 for any other
-// method.
+// UpdateSIPInboundTrunk records an inbound trunk update.
 //
 // Parameters:
-//   - w: receives the encoded response
-//   - r: the SIP API request
-func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		f.t.Error(err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	// Pick the request and reply for each update
-	method := strings.TrimPrefix(r.URL.Path, "/twirp/livekit.SIP/")
-	var request, response proto.Message
-
-	// Handle an inbound trunk update
-	if method == "UpdateSIPInboundTrunk" {
-		request, response = &livekit.UpdateSIPInboundTrunkRequest{}, &livekit.SIPInboundTrunkInfo{}
-	}
-
-	// Handle an outbound trunk update
-	if method == "UpdateSIPOutboundTrunk" {
-		request, response = &livekit.UpdateSIPOutboundTrunkRequest{}, &livekit.SIPOutboundTrunkInfo{}
-	}
-
-	// Handle a dispatch rule update
-	if method == "UpdateSIPDispatchRule" {
-		request, response = &livekit.UpdateSIPDispatchRuleRequest{}, &livekit.SIPDispatchRuleInfo{}
-	}
-
-	// Reject any other method
-	if request == nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	// Record the request
-	if err := proto.Unmarshal(body, request); err != nil {
-		f.t.Error(err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+//   - request: the update to record
+//
+// Returns:
+//   - an empty trunk, which the bridge does not read
+//   - err, which is nil unless the test sets it
+func (f *fakeLiveKit) UpdateSIPInboundTrunk(_ context.Context, request *livekit.UpdateSIPInboundTrunkRequest) (*livekit.SIPInboundTrunkInfo, error) {
 	f.requests = append(f.requests, request)
-
-	// Reject the update, as LiveKit does with a Twirp error
-	if f.rejects {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		if _, err := io.WriteString(w, `{"code":"invalid_argument","msg":"test error"}`); err != nil {
-			f.t.Errorf("write error response: %v", err)
-		}
-		return
-	}
-
-	encoded, err := proto.Marshal(response)
-	if err != nil {
-		f.t.Error(err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/protobuf")
-	if _, err := w.Write(encoded); err != nil {
-		f.t.Errorf("write response: %v", err)
-	}
+	return &livekit.SIPInboundTrunkInfo{}, f.err
 }
 
-// testClient returns a SIP client that sends every request to fake.
+// UpdateSIPOutboundTrunk records an outbound trunk update.
+//
+// Parameters:
+//   - request: the update to record
+//
+// Returns:
+//   - an empty trunk, which the bridge does not read
+//   - err, which is nil unless the test sets it
+func (f *fakeLiveKit) UpdateSIPOutboundTrunk(_ context.Context, request *livekit.UpdateSIPOutboundTrunkRequest) (*livekit.SIPOutboundTrunkInfo, error) {
+	f.requests = append(f.requests, request)
+	return &livekit.SIPOutboundTrunkInfo{}, f.err
+}
+
+// UpdateSIPDispatchRule records a dispatch rule update.
+//
+// Parameters:
+//   - request: the update to record
+//
+// Returns:
+//   - an empty rule, which the bridge does not read
+//   - err, which is nil unless the test sets it
+func (f *fakeLiveKit) UpdateSIPDispatchRule(_ context.Context, request *livekit.UpdateSIPDispatchRuleRequest) (*livekit.SIPDispatchRuleInfo, error) {
+	f.requests = append(f.requests, request)
+	return &livekit.SIPDispatchRuleInfo{}, f.err
+}
+
+// newTestClient returns a SIP client that sends every request to fake.
 //
 // Parameters:
 //   - t: closes the server when the test ends
@@ -110,12 +82,12 @@ func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //
 // Returns:
 //   - a client that never contacts LiveKit
-func testClient(t *testing.T, fake *fakeLiveKit) *lksdk.SIPClient {
+func newTestClient(t *testing.T, fake *fakeLiveKit) *lksdk.SIPClient {
 	t.Helper()
-	fake.t = t
-	server := httptest.NewServer(fake)
+	server := httptest.NewServer(livekit.NewSIPServer(fake))
 	t.Cleanup(server.Close)
-	return lksdk.NewSIPClient(server.URL, "test-api-key", "test-api-secret")
+
+	return lksdk.NewSIPClient(server.URL, testAPIKey, testAPISecret)
 }
 
 // inboundTrunk returns an inbound trunk as LiveKit lists it.
@@ -136,214 +108,239 @@ func inboundTrunk(number string) *livekit.SIPInboundTrunkInfo {
 // outboundTrunk returns an outbound trunk as LiveKit lists it.
 //
 // Parameters:
-//   - address: where the trunk sends calls, as "host:port"
-//   - carrier: the carrier named in the X-Carrier header
+//   - address: where the trunk sends its calls, as "host:port"
 //
 // Returns:
-//   - the trunk named "outbound-<carrier>" with testTrunkID
-func outboundTrunk(address, carrier string) *livekit.SIPOutboundTrunkInfo {
+//   - the trunk named "outbound-twilio" with testTrunkID
+func outboundTrunk(address string) *livekit.SIPOutboundTrunkInfo {
 	return &livekit.SIPOutboundTrunkInfo{
 		SipTrunkId: testTrunkID,
-		Name:       "outbound-" + carrier,
+		Name:       "outbound-twilio",
 		Address:    address,
 		Numbers:    []string{testNumber},
-		Headers:    map[string]string{"X-Carrier": carrier},
+		Headers:    map[string]string{"X-Carrier": "twilio"},
 	}
 }
 
 // dispatchRule returns a dispatch rule as LiveKit lists it.
 //
 // Parameters:
-//   - prefix: the room prefix that the rule gives each call's room
 //   - trunkIDs: the trunks whose calls the rule applies to
 //
 // Returns:
 //   - the rule named "inbound" with testRuleID, which puts each call in its own room
-func dispatchRule(prefix string, trunkIDs ...string) *livekit.SIPDispatchRuleInfo {
+func dispatchRule(trunkIDs ...string) *livekit.SIPDispatchRuleInfo {
 	return &livekit.SIPDispatchRuleInfo{
 		SipDispatchRuleId: testRuleID,
 		Name:              "inbound",
 		TrunkIds:          trunkIDs,
 		Rule: &livekit.SIPDispatchRule{
 			Rule: &livekit.SIPDispatchRule_DispatchRuleIndividual{
-				DispatchRuleIndividual: &livekit.SIPDispatchRuleIndividual{RoomPrefix: prefix},
+				DispatchRuleIndividual: &livekit.SIPDispatchRuleIndividual{RoomPrefix: testRoomPrefix},
 			},
 		},
 	}
 }
 
+// expectRequests fails the test unless LiveKit received only the expected
+// updates.
+//
+// Parameters:
+//   - t: fails the test on a mismatch
+//   - fake: holds the updates that LiveKit received
+//   - expected: the updates that LiveKit should have received, or none
+func expectRequests(t *testing.T, fake *fakeLiveKit, expected ...proto.Message) {
+	t.Helper()
+	if !slices.EqualFunc(fake.requests, expected, proto.Equal) {
+		t.Errorf("expected updates %v, got %v", expected, fake.requests)
+	}
+}
+
 func TestInboundTrunkSendsNothingWhenItMatches(t *testing.T) {
+	// Start with a matching trunk
 	fake := &fakeLiveKit{}
-	if err := InboundTrunk(t.Context(), testClient(t, fake), inboundTrunk(testNumber), inboundTrunk(testNumber)); err != nil {
+	live := inboundTrunk(testNumber)
+	declared := inboundTrunk(testNumber)
+
+	// Reconcile the trunk
+	if err := InboundTrunk(t.Context(), newTestClient(t, fake), live, declared); err != nil {
 		t.Fatal(err)
 	}
 
-	if len(fake.requests) != 0 {
-		t.Errorf("expected no update, got %v", fake.requests)
-	}
+	// Check LiveKit received no update
+	expectRequests(t, fake)
 }
 
 func TestInboundTrunkSendsOnlyChangedFields(t *testing.T) {
+	// Start with an old phone number
 	fake := &fakeLiveKit{}
-	if err := InboundTrunk(t.Context(), testClient(t, fake), inboundTrunk(testNumber), inboundTrunk(newNumber)); err != nil {
+	live := inboundTrunk("+15550000002")
+	declared := inboundTrunk(testNumber)
+
+	// Reconcile the trunk
+	if err := InboundTrunk(t.Context(), newTestClient(t, fake), live, declared); err != nil {
 		t.Fatal(err)
 	}
 
-	want := &livekit.UpdateSIPInboundTrunkRequest{
+	// Check the update has only the new number
+	expectRequests(t, fake, &livekit.UpdateSIPInboundTrunkRequest{
 		SipTrunkId: testTrunkID,
 		Action: &livekit.UpdateSIPInboundTrunkRequest_Update{
-			Update: &livekit.SIPInboundTrunkUpdate{Numbers: &livekit.ListUpdate{Set: []string{newNumber}}},
+			Update: &livekit.SIPInboundTrunkUpdate{Numbers: &livekit.ListUpdate{Set: []string{testNumber}}},
 		},
-	}
-	if len(fake.requests) != 1 || !proto.Equal(fake.requests[0], want) {
-		t.Errorf("expected only the new number, got %v", fake.requests)
-	}
+	})
 }
 
 func TestInboundTrunkReportsRejectedUpdate(t *testing.T) {
-	fake := &fakeLiveKit{rejects: true}
-	if err := InboundTrunk(t.Context(), testClient(t, fake), inboundTrunk(testNumber), inboundTrunk(newNumber)); err == nil {
+	// Start with a LiveKit that rejects updates
+	fake := &fakeLiveKit{err: twirp.NewError(twirp.InvalidArgument, "test error")}
+	live := inboundTrunk("+15550000002")
+	declared := inboundTrunk(testNumber)
+
+	// Check the rejected update is reported
+	if err := InboundTrunk(t.Context(), newTestClient(t, fake), live, declared); err == nil {
 		t.Fatal("expected the rejected update to fail")
 	}
 }
 
 func TestOutboundTrunkSendsNothingWhenItMatches(t *testing.T) {
+	// Start with a matching trunk
 	fake := &fakeLiveKit{}
-	replace, err := OutboundTrunk(t.Context(), testClient(t, fake), outboundTrunk(testAddress, "twilio"), outboundTrunk(testAddress, "twilio"))
+	live := outboundTrunk(testAddress)
+	declared := outboundTrunk(testAddress)
+
+	// Reconcile the trunk
+	replace, err := OutboundTrunk(t.Context(), newTestClient(t, fake), live, declared)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if replace || len(fake.requests) != 0 {
-		t.Errorf("expected no update or replacement, got replace=%v and %v", replace, fake.requests)
+	// Check the trunk can stay
+	if replace {
+		t.Error("expected to keep the trunk")
 	}
+
+	// Check LiveKit received no update
+	expectRequests(t, fake)
 }
 
 func TestOutboundTrunkSendsOnlyChangedFields(t *testing.T) {
+	// Start with an old address
 	fake := &fakeLiveKit{}
-	replace, err := OutboundTrunk(t.Context(), testClient(t, fake), outboundTrunk("old:5060", "twilio"), outboundTrunk(testAddress, "twilio"))
+	live := outboundTrunk("old:5060")
+	declared := outboundTrunk(testAddress)
+
+	// Reconcile the trunk
+	replace, err := OutboundTrunk(t.Context(), newTestClient(t, fake), live, declared)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	address := testAddress
-	want := &livekit.UpdateSIPOutboundTrunkRequest{
+	// Check the trunk can stay
+	if replace {
+		t.Error("expected to keep the trunk")
+	}
+
+	// Check the update has only the new address
+	expectRequests(t, fake, &livekit.UpdateSIPOutboundTrunkRequest{
 		SipTrunkId: testTrunkID,
 		Action: &livekit.UpdateSIPOutboundTrunkRequest_Update{
-			Update: &livekit.SIPOutboundTrunkUpdate{Address: &address},
+			Update: &livekit.SIPOutboundTrunkUpdate{Address: proto.String(testAddress)},
 		},
-	}
-	if replace || len(fake.requests) != 1 || !proto.Equal(fake.requests[0], want) {
-		t.Errorf("expected only the new address, got replace=%v and %v", replace, fake.requests)
-	}
+	})
 }
 
 func TestOutboundTrunkAsksToReplaceWhenHeadersDiffer(t *testing.T) {
+	// Start with an old address and no header
 	fake := &fakeLiveKit{}
-	// Drop the carrier header, which LiveKit can't change
-	live := outboundTrunk("old:5060", "twilio")
+	live := outboundTrunk("old:5060")
 	live.Headers = nil
-	replace, err := OutboundTrunk(t.Context(), testClient(t, fake), live, outboundTrunk(testAddress, "twilio"))
+	declared := outboundTrunk(testAddress)
+
+	// Reconcile the trunk
+	replace, err := OutboundTrunk(t.Context(), newTestClient(t, fake), live, declared)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if !replace || len(fake.requests) != 0 {
-		t.Errorf("expected a replacement and no update, got replace=%v and %v", replace, fake.requests)
+	// Check the trunk must be replaced
+	if !replace {
+		t.Error("expected to replace the trunk")
 	}
+
+	// Check LiveKit received no update
+	expectRequests(t, fake)
 }
 
 func TestDispatchRuleSendsNothingWhenItMatches(t *testing.T) {
+	// Start with a matching dispatch rule
 	fake := &fakeLiveKit{}
-	if err := DispatchRule(t.Context(), testClient(t, fake), dispatchRule("call", testTrunkID), dispatchRule("call", testTrunkID)); err != nil {
+	live := dispatchRule(testTrunkID)
+	declared := dispatchRule(testTrunkID)
+
+	// Reconcile the dispatch rule
+	if err := DispatchRule(t.Context(), newTestClient(t, fake), live, declared); err != nil {
 		t.Fatal(err)
 	}
 
-	if len(fake.requests) != 0 {
-		t.Errorf("expected no update, got %v", fake.requests)
-	}
+	// Check LiveKit received no update
+	expectRequests(t, fake)
 }
 
 func TestDispatchRuleSendsOnlyChangedFields(t *testing.T) {
+	// Start with a dispatch rule without trunk IDs
 	fake := &fakeLiveKit{}
-	// Leave the live rule without trunk IDs
-	declared := dispatchRule("call", testTrunkID)
-	if err := DispatchRule(t.Context(), testClient(t, fake), dispatchRule("call"), declared); err != nil {
+	live := dispatchRule()
+	declared := dispatchRule(testTrunkID)
+
+	// Reconcile the dispatch rule
+	if err := DispatchRule(t.Context(), newTestClient(t, fake), live, declared); err != nil {
 		t.Fatal(err)
 	}
 
-	want := &livekit.UpdateSIPDispatchRuleRequest{
+	// Check the update has only the trunk ID
+	expectRequests(t, fake, &livekit.UpdateSIPDispatchRuleRequest{
 		SipDispatchRuleId: testRuleID,
 		Action: &livekit.UpdateSIPDispatchRuleRequest_Update{
 			Update: &livekit.SIPDispatchRuleUpdate{TrunkIds: &livekit.ListUpdate{Set: []string{testTrunkID}}},
 		},
-	}
-	if len(fake.requests) != 1 || !proto.Equal(fake.requests[0], want) {
-		t.Errorf("expected only the trunk IDs, got %v", fake.requests)
-	}
+	})
 }
 
-func TestDispatchRuleReplacesOldRoomPrefix(t *testing.T) {
-	fake := &fakeLiveKit{}
-	declared := dispatchRule("call", testTrunkID)
-	if err := DispatchRule(t.Context(), testClient(t, fake), dispatchRule("old", testTrunkID), declared); err != nil {
-		t.Fatal(err)
-	}
-
-	want := &livekit.UpdateSIPDispatchRuleRequest{
-		SipDispatchRuleId: testRuleID,
-		Action: &livekit.UpdateSIPDispatchRuleRequest_Update{
-			Update: &livekit.SIPDispatchRuleUpdate{Rule: declared.Rule},
+func TestDispatchRuleReplacesOutdatedRoomRule(t *testing.T) {
+	// List the change that makes each rule outdated
+	for name, change := range map[string]func(*livekit.SIPDispatchRuleInfo){
+		"old room prefix": func(r *livekit.SIPDispatchRuleInfo) {
+			r.Rule.GetDispatchRuleIndividual().RoomPrefix = "old"
 		},
-	}
-	if len(fake.requests) != 1 || !proto.Equal(fake.requests[0], want) {
-		t.Errorf("expected only the new room prefix, got %v", fake.requests)
-	}
-}
-
-func TestDispatchRuleRestoresRandomRoomNames(t *testing.T) {
-	fake := &fakeLiveKit{}
-
-	// Name rooms without a random suffix, so calls from one number share a room
-	live := dispatchRule("call", testTrunkID)
-	live.Rule.GetDispatchRuleIndividual().NoRandomness = true
-	declared := dispatchRule("call", testTrunkID)
-	if err := DispatchRule(t.Context(), testClient(t, fake), live, declared); err != nil {
-		t.Fatal(err)
-	}
-
-	want := &livekit.UpdateSIPDispatchRuleRequest{
-		SipDispatchRuleId: testRuleID,
-		Action: &livekit.UpdateSIPDispatchRuleRequest_Update{
-			Update: &livekit.SIPDispatchRuleUpdate{Rule: declared.Rule},
+		"room names without a random ending": func(r *livekit.SIPDispatchRuleInfo) {
+			r.Rule.GetDispatchRuleIndividual().NoRandomness = true
 		},
-	}
-	if len(fake.requests) != 1 || !proto.Equal(fake.requests[0], want) {
-		t.Errorf("expected a rule with random room names, got %v", fake.requests)
-	}
-}
-
-func TestDispatchRuleReplacesRuleThatSharesRooms(t *testing.T) {
-	fake := &fakeLiveKit{}
-	// Put every call in one shared room
-	live := dispatchRule("call", testTrunkID)
-	live.Rule = &livekit.SIPDispatchRule{
-		Rule: &livekit.SIPDispatchRule_DispatchRuleDirect{
-			DispatchRuleDirect: &livekit.SIPDispatchRuleDirect{RoomName: "shared"},
+		"one room for every call": func(r *livekit.SIPDispatchRuleInfo) {
+			r.Rule = &livekit.SIPDispatchRule{Rule: &livekit.SIPDispatchRule_DispatchRuleDirect{
+				DispatchRuleDirect: &livekit.SIPDispatchRuleDirect{RoomName: "shared"},
+			}}
 		},
-	}
-	declared := dispatchRule("call", testTrunkID)
-	if err := DispatchRule(t.Context(), testClient(t, fake), live, declared); err != nil {
-		t.Fatal(err)
-	}
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Start with the outdated room rule
+			fake := &fakeLiveKit{}
+			live := dispatchRule(testTrunkID)
+			change(live)
+			declared := dispatchRule(testTrunkID)
 
-	want := &livekit.UpdateSIPDispatchRuleRequest{
-		SipDispatchRuleId: testRuleID,
-		Action: &livekit.UpdateSIPDispatchRuleRequest_Update{
-			Update: &livekit.SIPDispatchRuleUpdate{Rule: declared.Rule},
-		},
-	}
-	if len(fake.requests) != 1 || !proto.Equal(fake.requests[0], want) {
-		t.Errorf("expected a rule that gives each call its own room, got %v", fake.requests)
+			// Reconcile the dispatch rule
+			if err := DispatchRule(t.Context(), newTestClient(t, fake), live, declared); err != nil {
+				t.Fatal(err)
+			}
+
+			// Check the update has only the room rule
+			expectRequests(t, fake, &livekit.UpdateSIPDispatchRuleRequest{
+				SipDispatchRuleId: testRuleID,
+				Action: &livekit.UpdateSIPDispatchRuleRequest_Update{
+					Update: &livekit.SIPDispatchRuleUpdate{Rule: declared.Rule},
+				},
+			})
+		})
 	}
 }

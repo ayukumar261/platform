@@ -2,9 +2,8 @@ package httperror
 
 import (
 	// Standard Library
-	"bytes"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -12,23 +11,23 @@ import (
 	"testing"
 )
 
-// captureLogs collects the default logger's JSON output for one test.
+// captureLogs collects the default logger's output for one test.
 //
 // Parameters:
 //   - t: restores the earlier logger when the test ends
 //
 // Returns:
 //   - the buffer that receives the log lines
-func captureLogs(t *testing.T) *bytes.Buffer {
+func captureLogs(t *testing.T) *strings.Builder {
 	t.Helper()
-	var logs bytes.Buffer
+	var logs strings.Builder
 	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	return &logs
 }
 
-// send sends one POST /call request through Handler.
+// send sends one request to an endpoint through Handler.
 //
 // Parameters:
 //   - endpoint: the endpoint under test
@@ -41,105 +40,117 @@ func send(endpoint func(http.ResponseWriter, *http.Request) error) *httptest.Res
 	return response
 }
 
-// readEnvelope decodes the JSON error envelope from a response.
+// expectError fails the test unless the response is the expected JSON error.
 //
 // Parameters:
-//   - t: fails the test if the body is not an error envelope
+//   - t: fails the test on a mismatch
 //   - response: the recorded response
-//
-// Returns:
-//   - the error code
-//   - the error message
-func readEnvelope(t *testing.T, response *httptest.ResponseRecorder) (string, string) {
+//   - status: the HTTP status it should have
+//   - code: the error code it should have
+//   - message: the error message it should have
+func expectError(t *testing.T, response *httptest.ResponseRecorder, status int, code, message string) {
 	t.Helper()
-	var body struct {
-		Error struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+
+	// Check the status
+	if response.Code != status {
+		t.Errorf("expected status %d, got %d", status, response.Code)
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatalf("expected an error envelope, got %q", response.Body)
+
+	// Check the body is marked as JSON
+	if contentType := response.Header().Get("Content-Type"); contentType != "application/json" {
+		t.Errorf("expected JSON, got %q", contentType)
 	}
-	return body.Error.Code, body.Error.Message
+
+	// Check the body
+	expected := fmt.Sprintf(`{"error":{"code":%q,"message":%q}}`, code, message)
+	if body := strings.TrimSpace(response.Body.String()); body != expected {
+		t.Errorf("expected body %s, got %s", expected, body)
+	}
 }
 
-// readEntry decodes the single JSON log line that a test wrote.
+// expectLog fails the test unless only the expected line was logged.
 //
 // Parameters:
-//   - t: fails the test unless exactly one JSON line was written
-//   - logs: the buffer that received the log line
-//
-// Returns:
-//   - the log line's fields
-func readEntry(t *testing.T, logs *bytes.Buffer) map[string]any {
+//   - t: fails the test on a mismatch
+//   - logs: the buffer that received the log lines
+//   - expected: the log line, without its time
+func expectLog(t *testing.T, logs *strings.Builder, expected string) {
 	t.Helper()
-	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
-	if len(lines) != 1 {
-		t.Fatalf("expected one log line, got %q", logs)
+	_, line, _ := strings.Cut(strings.TrimSpace(logs.String()), " ")
+	if line != expected {
+		t.Errorf("expected log line %q, got %q", expected, line)
 	}
-	var entry map[string]any
-	if err := json.Unmarshal([]byte(lines[0]), &entry); err != nil {
-		t.Fatal(err)
-	}
-	return entry
 }
 
 func TestHandlerSendsAndLogsRejection(t *testing.T) {
-	logs := captureLogs(t)
-
-	response := send(func(w http.ResponseWriter, r *http.Request) error {
+	// Start with an endpoint that rejects the request
+	endpoint := func(w http.ResponseWriter, _ *http.Request) error {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		return Unauthorized("unauthorized", "Provide a valid bearer token.")
-	})
+	}
 
-	if response.Code != http.StatusUnauthorized || response.Header().Get("WWW-Authenticate") != "Bearer" {
-		t.Fatalf("expected 401 with WWW-Authenticate, got %d %v", response.Code, response.Header())
-	}
-	if code, message := readEnvelope(t, response); code != "unauthorized" || message != "Provide a valid bearer token." {
-		t.Fatalf("unexpected envelope %q %q", code, message)
-	}
-	entry := readEntry(t, logs)
-	if entry["level"] != "WARN" || entry["msg"] != "Request rejected" {
-		t.Fatalf("unexpected log line %v", entry)
-	}
-}
+	// Send a request
+	logs := captureLogs(t)
+	response := send(endpoint)
 
-func TestWithCauseKeepsCause(t *testing.T) {
-	cause := errors.New("signature mismatch")
-	if err := Unauthorized("invalid_webhook", "Sign the webhook.").WithCause(cause); !errors.Is(err, cause) {
-		t.Fatalf("expected %v underneath, got %v", cause, err)
+	// Check the error was sent
+	expectError(t, response, http.StatusUnauthorized, "unauthorized", "Provide a valid bearer token.")
+
+	// Check the endpoint's header was sent
+	if header := response.Header().Get("WWW-Authenticate"); header != "Bearer" {
+		t.Errorf("expected header Bearer, got %q", header)
 	}
+
+	// Check the rejection was logged
+	expectLog(t, logs, `level=WARN msg="Request rejected"`)
 }
 
 func TestHandlerHidesUnexpectedErrors(t *testing.T) {
-	logs := captureLogs(t)
-
-	response := send(func(http.ResponseWriter, *http.Request) error {
+	// Start with an endpoint that fails
+	endpoint := func(http.ResponseWriter, *http.Request) error {
 		return errors.New("private detail")
-	})
+	}
 
-	if response.Code != http.StatusInternalServerError || strings.Contains(response.Body.String(), "private detail") {
-		t.Fatalf("expected a generic 500, got %d %q", response.Code, response.Body)
-	}
-	if code, _ := readEnvelope(t, response); code != "internal_error" {
-		t.Fatalf("expected internal_error, got %q", code)
-	}
-	entry := readEntry(t, logs)
-	if entry["level"] != "ERROR" || entry["msg"] != "Request failed" {
-		t.Fatalf("unexpected log line %v", entry)
-	}
+	// Send a request
+	logs := captureLogs(t)
+	response := send(endpoint)
+
+	// Check a generic error was sent
+	expectError(t, response, http.StatusInternalServerError, "internal_error", "An unexpected error occurred.")
+
+	// Check the failure was logged
+	expectLog(t, logs, `level=ERROR msg="Request failed"`)
 }
 
 func TestHandlerLeavesSuccessAlone(t *testing.T) {
-	logs := captureLogs(t)
-
-	response := send(func(w http.ResponseWriter, r *http.Request) error {
+	// Start with an endpoint that succeeds
+	endpoint := func(w http.ResponseWriter, _ *http.Request) error {
 		w.WriteHeader(http.StatusAccepted)
 		return nil
-	})
+	}
 
-	if response.Code != http.StatusAccepted || logs.Len() != 0 {
-		t.Fatalf("expected 202 with no log line, got %d %q", response.Code, logs)
+	// Send a request
+	logs := captureLogs(t)
+	response := send(endpoint)
+
+	// Check the response is the same
+	if response.Code != http.StatusAccepted || response.Body.Len() != 0 {
+		t.Errorf("expected an empty 202, got %d %q", response.Code, response.Body)
+	}
+
+	// Check nothing was logged
+	expectLog(t, logs, "")
+}
+
+func TestWithCauseKeepsCause(t *testing.T) {
+	// Start with the cause of an error
+	cause := errors.New("signature mismatch")
+
+	// Add the cause to the error
+	err := Unauthorized("invalid_webhook", "Sign the webhook.").WithCause(cause)
+
+	// Check the error has the cause
+	if !errors.Is(err, cause) {
+		t.Errorf("expected %v underneath, got %v", cause, err)
 	}
 }

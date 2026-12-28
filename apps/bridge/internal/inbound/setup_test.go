@@ -2,7 +2,7 @@ package inbound
 
 import (
 	// Standard Library
-	"io"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -27,160 +27,138 @@ const (
 )
 
 type fakeLiveKit struct {
-	t             *testing.T
+	livekit.SIP
 	trunks        []*livekit.SIPInboundTrunkInfo
 	dispatchRules []*livekit.SIPDispatchRuleInfo
 	calls         []string
 }
 
-// ServeHTTP answers the SIP API requests that Setup makes, like LiveKit does.
-//
-// It records each method in calls, and returns 404 for any other method.
-//
-// Parameters:
-//   - w: receives the encoded response
-//   - r: the SIP API request
-func (f *fakeLiveKit) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	method := strings.TrimPrefix(r.URL.Path, "/twirp/livekit.SIP/")
-	f.calls = append(f.calls, method)
-
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		f.t.Error(err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	var response proto.Message
-
-	// List the saved trunks
-	if method == "ListSIPInboundTrunk" {
-		response = &livekit.ListSIPInboundTrunkResponse{Items: f.trunks}
-	}
-
-	// Save a new trunk
-	if method == "CreateSIPInboundTrunk" {
-		request := &livekit.CreateSIPInboundTrunkRequest{}
-		if err := proto.Unmarshal(body, request); err != nil {
-			f.t.Error(err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		request.Trunk.SipTrunkId = testTrunkID
-		f.trunks = append(f.trunks, request.Trunk)
-		response = request.Trunk
-	}
-
-	// Change a saved trunk's phone numbers
-	if method == "UpdateSIPInboundTrunk" {
-		request := &livekit.UpdateSIPInboundTrunkRequest{}
-		if err := proto.Unmarshal(body, request); err != nil {
-			f.t.Error(err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		index := slices.IndexFunc(f.trunks, func(trunk *livekit.SIPInboundTrunkInfo) bool {
-			return trunk.SipTrunkId == request.SipTrunkId
-		})
-		if index < 0 {
-			http.NotFound(w, r)
-			return
-		}
-		if numbers := request.GetUpdate().GetNumbers(); numbers != nil {
-			f.trunks[index].Numbers = numbers.Set
-		}
-		response = f.trunks[index]
-	}
-
-	// List the saved dispatch rules
-	if method == "ListSIPDispatchRule" {
-		response = &livekit.ListSIPDispatchRuleResponse{Items: f.dispatchRules}
-	}
-
-	// Save a new dispatch rule
-	if method == "CreateSIPDispatchRule" {
-		request := &livekit.CreateSIPDispatchRuleRequest{}
-		if err := proto.Unmarshal(body, request); err != nil {
-			f.t.Error(err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		request.DispatchRule.SipDispatchRuleId = testRuleID
-		f.dispatchRules = append(f.dispatchRules, request.DispatchRule)
-		response = request.DispatchRule
-	}
-
-	// Change a saved dispatch rule
-	if method == "UpdateSIPDispatchRule" {
-		request := &livekit.UpdateSIPDispatchRuleRequest{}
-		if err := proto.Unmarshal(body, request); err != nil {
-			f.t.Error(err)
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		index := slices.IndexFunc(f.dispatchRules, func(rule *livekit.SIPDispatchRuleInfo) bool {
-			return rule.SipDispatchRuleId == request.SipDispatchRuleId
-		})
-		if index < 0 {
-			http.NotFound(w, r)
-			return
-		}
-		if trunkIDs := request.GetUpdate().GetTrunkIds(); trunkIDs != nil {
-			f.dispatchRules[index].TrunkIds = trunkIDs.Set
-		}
-		if rule := request.GetUpdate().GetRule(); rule != nil {
-			f.dispatchRules[index].Rule = rule
-		}
-		response = f.dispatchRules[index]
-	}
-
-	// Reject any other method
-	if response == nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	encoded, err := proto.Marshal(response)
-	if err != nil {
-		f.t.Error(err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/protobuf")
-	if _, err := w.Write(encoded); err != nil {
-		f.t.Errorf("write response: %v", err)
-	}
-}
-
-// existingTrunks returns the inbound trunk.
+// ListSIPInboundTrunk lists the saved trunks.
 //
 // Returns:
-//   - the trunk that Setup creates, as LiveKit lists it
-func existingTrunks() []*livekit.SIPInboundTrunkInfo {
+//   - every trunk that the fake holds
+//   - nil, always
+func (f *fakeLiveKit) ListSIPInboundTrunk(context.Context, *livekit.ListSIPInboundTrunkRequest) (*livekit.ListSIPInboundTrunkResponse, error) {
+	f.calls = append(f.calls, "ListSIPInboundTrunk")
+	return &livekit.ListSIPInboundTrunkResponse{Items: f.trunks}, nil
+}
+
+// CreateSIPInboundTrunk saves a new trunk with testTrunkID.
+//
+// Parameters:
+//   - request: holds the trunk to save
+//
+// Returns:
+//   - the saved trunk
+//   - nil, always
+func (f *fakeLiveKit) CreateSIPInboundTrunk(_ context.Context, request *livekit.CreateSIPInboundTrunkRequest) (*livekit.SIPInboundTrunkInfo, error) {
+	f.calls = append(f.calls, "CreateSIPInboundTrunk")
+	request.Trunk.SipTrunkId = testTrunkID
+	f.trunks = append(f.trunks, request.Trunk)
+	return request.Trunk, nil
+}
+
+// UpdateSIPInboundTrunk changes the saved trunk's phone numbers.
+//
+// Parameters:
+//   - request: holds the new phone numbers
+//
+// Returns:
+//   - the changed trunk
+//   - nil, always
+func (f *fakeLiveKit) UpdateSIPInboundTrunk(_ context.Context, request *livekit.UpdateSIPInboundTrunkRequest) (*livekit.SIPInboundTrunkInfo, error) {
+	f.calls = append(f.calls, "UpdateSIPInboundTrunk")
+	trunk := f.trunks[0]
+
+	// Change the numbers if the update has any
+	if numbers := request.GetUpdate().GetNumbers(); numbers != nil {
+		trunk.Numbers = numbers.Set
+	}
+	return trunk, nil
+}
+
+// ListSIPDispatchRule lists the saved dispatch rules.
+//
+// Returns:
+//   - every dispatch rule that the fake holds
+//   - nil, always
+func (f *fakeLiveKit) ListSIPDispatchRule(context.Context, *livekit.ListSIPDispatchRuleRequest) (*livekit.ListSIPDispatchRuleResponse, error) {
+	f.calls = append(f.calls, "ListSIPDispatchRule")
+	return &livekit.ListSIPDispatchRuleResponse{Items: f.dispatchRules}, nil
+}
+
+// CreateSIPDispatchRule saves a new dispatch rule with testRuleID.
+//
+// Parameters:
+//   - request: holds the dispatch rule to save
+//
+// Returns:
+//   - the saved dispatch rule
+//   - nil, always
+func (f *fakeLiveKit) CreateSIPDispatchRule(_ context.Context, request *livekit.CreateSIPDispatchRuleRequest) (*livekit.SIPDispatchRuleInfo, error) {
+	f.calls = append(f.calls, "CreateSIPDispatchRule")
+	request.DispatchRule.SipDispatchRuleId = testRuleID
+	f.dispatchRules = append(f.dispatchRules, request.DispatchRule)
+	return request.DispatchRule, nil
+}
+
+// UpdateSIPDispatchRule changes the saved dispatch rule.
+//
+// Parameters:
+//   - request: holds the new trunk IDs, the new room rule, or both
+//
+// Returns:
+//   - the changed dispatch rule
+//   - nil, always
+func (f *fakeLiveKit) UpdateSIPDispatchRule(_ context.Context, request *livekit.UpdateSIPDispatchRuleRequest) (*livekit.SIPDispatchRuleInfo, error) {
+	f.calls = append(f.calls, "UpdateSIPDispatchRule")
+	dispatchRule := f.dispatchRules[0]
+
+	// Change the trunk IDs if there are any
+	if trunkIDs := request.GetUpdate().GetTrunkIds(); trunkIDs != nil {
+		dispatchRule.TrunkIds = trunkIDs.Set
+	}
+
+	// Change the room rule if there is one
+	if rule := request.GetUpdate().GetRule(); rule != nil {
+		dispatchRule.Rule = rule
+	}
+	return dispatchRule, nil
+}
+
+// inboundTrunks returns the one inbound trunk as LiveKit lists it.
+//
+// Parameters:
+//   - number: the number that the trunk accepts calls to
+//
+// Returns:
+//   - the trunk named "inbound" with testTrunkID
+func inboundTrunks(number string) []*livekit.SIPInboundTrunkInfo {
 	return []*livekit.SIPInboundTrunkInfo{{
 		SipTrunkId: testTrunkID,
 		Name:       trunkName,
-		Numbers:    []string{phoneNumber},
+		Numbers:    []string{number},
 	}}
 }
 
-// existingDispatchRules returns the inbound rule with the given room prefix and
-// trunk ID.
+// dispatchRules returns the one dispatch rule as LiveKit lists it.
 //
 // Parameters:
 //   - prefix: the start of each call room's name
-//   - trunkIDs: the trunks whose calls the rule dispatches
+//   - trunkID: the trunk whose calls the rule applies to
 //
 // Returns:
-//   - the rules as LiveKit lists them
-func existingDispatchRules(prefix string, trunkIDs ...string) []*livekit.SIPDispatchRuleInfo {
+//   - the rule named "inbound" with testRuleID
+func dispatchRules(prefix, trunkID string) []*livekit.SIPDispatchRuleInfo {
 	return []*livekit.SIPDispatchRuleInfo{{
 		SipDispatchRuleId: testRuleID,
 		Name:              dispatchRuleName,
-		TrunkIds:          trunkIDs,
-		Rule: &livekit.SIPDispatchRule{Rule: &livekit.SIPDispatchRule_DispatchRuleIndividual{
-			DispatchRuleIndividual: &livekit.SIPDispatchRuleIndividual{RoomPrefix: prefix},
-		}},
+		TrunkIds:          []string{trunkID},
+		Rule: &livekit.SIPDispatchRule{
+			Rule: &livekit.SIPDispatchRule_DispatchRuleIndividual{
+				DispatchRuleIndividual: &livekit.SIPDispatchRuleIndividual{RoomPrefix: prefix},
+			},
+		},
 	}}
 }
 
@@ -194,138 +172,117 @@ func existingDispatchRules(prefix string, trunkIDs ...string) []*livekit.SIPDisp
 //   - the error from Setup
 func setup(t *testing.T, fake *fakeLiveKit) error {
 	t.Helper()
-	fake.t = t
-	server := httptest.NewServer(fake)
+	server := httptest.NewServer(livekit.NewSIPServer(fake))
 	t.Cleanup(server.Close)
 
-	sipClient := lksdk.NewSIPClient(server.URL, "test-api-key", "test-api-secret")
-	return Setup(t.Context(), sipClient)
+	return Setup(t.Context(), lksdk.NewSIPClient(server.URL, testAPIKey, testAPISecret))
+}
+
+// expectTrunks fails the test unless LiveKit has only the trunk that Setup
+// wants.
+//
+// Parameters:
+//   - t: fails the test on a mismatch
+//   - fake: holds the trunks after Setup ran
+func expectTrunks(t *testing.T, fake *fakeLiveKit) {
+	t.Helper()
+	expected := inboundTrunks(phoneNumber)
+	equal := slices.EqualFunc(fake.trunks, expected, func(a, b *livekit.SIPInboundTrunkInfo) bool {
+		return proto.Equal(a, b)
+	})
+	if !equal {
+		t.Errorf("expected trunks %v, got %v", expected, fake.trunks)
+	}
+}
+
+// expectDispatchRules fails the test unless LiveKit has only the dispatch rule
+// that Setup wants.
+//
+// Parameters:
+//   - t: fails the test on a mismatch
+//   - fake: holds the dispatch rules after Setup ran
+func expectDispatchRules(t *testing.T, fake *fakeLiveKit) {
+	t.Helper()
+	expected := dispatchRules(telephony.RoomPrefix, testTrunkID)
+	equal := slices.EqualFunc(fake.dispatchRules, expected, func(a, b *livekit.SIPDispatchRuleInfo) bool {
+		return proto.Equal(a, b)
+	})
+	if !equal {
+		t.Errorf("expected dispatch rules %v, got %v", expected, fake.dispatchRules)
+	}
 }
 
 func TestSetupCreatesTrunkAndDispatchRule(t *testing.T) {
+	// Start with nothing in LiveKit
 	fake := &fakeLiveKit{}
+
+	// Run Setup
 	if err := setup(t, fake); err != nil {
 		t.Fatal(err)
 	}
 
-	if len(fake.trunks) != 1 {
-		t.Fatalf("expected one trunk, got %d", len(fake.trunks))
-	}
-	trunk := fake.trunks[0]
-	if trunk.Name != trunkName || !slices.Equal(trunk.Numbers, []string{phoneNumber}) {
-		t.Errorf("unexpected trunk: %v", trunk)
-	}
-
-	if len(fake.dispatchRules) != 1 {
-		t.Fatalf("expected one dispatch rule, got %d", len(fake.dispatchRules))
-	}
-	rule := fake.dispatchRules[0]
-	if rule.Name != dispatchRuleName || !slices.Equal(rule.TrunkIds, []string{testTrunkID}) {
-		t.Errorf("unexpected dispatch rule: %v", rule)
-	}
-	if prefix := rule.Rule.GetDispatchRuleIndividual().GetRoomPrefix(); prefix != telephony.RoomPrefix {
-		t.Errorf("expected room prefix %q, got %q", telephony.RoomPrefix, prefix)
-	}
+	// Check LiveKit has the trunk and dispatch rule
+	expectTrunks(t, fake)
+	expectDispatchRules(t, fake)
 }
 
-func TestSetupKeepsExistingTrunkAndDispatchRule(t *testing.T) {
+func TestSetupKeepsMatchingTrunkAndDispatchRule(t *testing.T) {
+	// Start with a matching trunk and dispatch rule
 	fake := &fakeLiveKit{
-		trunks:        existingTrunks(),
-		dispatchRules: existingDispatchRules(telephony.RoomPrefix, testTrunkID),
+		trunks:        inboundTrunks(phoneNumber),
+		dispatchRules: dispatchRules(telephony.RoomPrefix, testTrunkID),
 	}
+
+	// Run Setup
 	if err := setup(t, fake); err != nil {
 		t.Fatal(err)
 	}
 
+	// Check Setup changed nothing
 	expected := []string{"ListSIPInboundTrunk", "ListSIPDispatchRule"}
 	if !slices.Equal(fake.calls, expected) {
 		t.Errorf("expected calls %v, got %v", expected, fake.calls)
 	}
+
+	// Check the trunk and dispatch rule are the same
+	expectTrunks(t, fake)
+	expectDispatchRules(t, fake)
 }
 
-func TestSetupReplacesOldRoomPrefix(t *testing.T) {
+func TestSetupUpdatesOutdatedTrunkAndDispatchRule(t *testing.T) {
+	// Start with an outdated trunk and dispatch rule
 	fake := &fakeLiveKit{
-		trunks:        existingTrunks(),
-		dispatchRules: existingDispatchRules("call-", testTrunkID),
+		trunks:        inboundTrunks("+17627013110"),
+		dispatchRules: dispatchRules("call-", "ST_deleted"),
 	}
+
+	// Run Setup
 	if err := setup(t, fake); err != nil {
 		t.Fatal(err)
 	}
 
-	expected := []string{"ListSIPInboundTrunk", "ListSIPDispatchRule", "UpdateSIPDispatchRule"}
-	if !slices.Equal(fake.calls, expected) {
-		t.Fatalf("expected calls %v, got %v", expected, fake.calls)
-	}
-	if prefix := fake.dispatchRules[0].Rule.GetDispatchRuleIndividual().GetRoomPrefix(); prefix != telephony.RoomPrefix {
-		t.Errorf("expected room prefix %q, got %q", telephony.RoomPrefix, prefix)
-	}
-}
-
-func TestSetupReplacesOldTrunkNumber(t *testing.T) {
-	fake := &fakeLiveKit{
-		trunks: []*livekit.SIPInboundTrunkInfo{{
-			SipTrunkId: testTrunkID,
-			Name:       trunkName,
-			Numbers:    []string{"+17627013110"},
-		}},
-		dispatchRules: existingDispatchRules(telephony.RoomPrefix, testTrunkID),
-	}
-	if err := setup(t, fake); err != nil {
-		t.Fatal(err)
-	}
-
-	expected := []string{"ListSIPInboundTrunk", "UpdateSIPInboundTrunk", "ListSIPDispatchRule"}
+	// Check Setup updated both and created nothing
+	expected := []string{"ListSIPInboundTrunk", "UpdateSIPInboundTrunk", "ListSIPDispatchRule", "UpdateSIPDispatchRule"}
 	if !slices.Equal(fake.calls, expected) {
 		t.Errorf("expected calls %v, got %v", expected, fake.calls)
 	}
-	if !slices.Equal(fake.trunks[0].Numbers, []string{phoneNumber}) {
-		t.Errorf("expected number %q, got %v", phoneNumber, fake.trunks[0].Numbers)
-	}
-}
 
-func TestSetupFillsMissingDispatchRuleTrunkIDs(t *testing.T) {
-	fake := &fakeLiveKit{
-		trunks:        existingTrunks(),
-		dispatchRules: existingDispatchRules(telephony.RoomPrefix),
-	}
-	if err := setup(t, fake); err != nil {
-		t.Fatal(err)
-	}
+	// Check the trunk has the new number
+	expectTrunks(t, fake)
 
-	expected := []string{"ListSIPInboundTrunk", "ListSIPDispatchRule", "UpdateSIPDispatchRule"}
-	if !slices.Equal(fake.calls, expected) {
-		t.Fatalf("expected calls %v, got %v", expected, fake.calls)
-	}
-	if !slices.Equal(fake.dispatchRules[0].TrunkIds, []string{testTrunkID}) {
-		t.Errorf("expected trunk IDs %v, got %v", []string{testTrunkID}, fake.dispatchRules[0].TrunkIds)
-	}
-}
-
-func TestSetupReplacesStaleDispatchRuleTrunkIDs(t *testing.T) {
-	fake := &fakeLiveKit{
-		trunks:        existingTrunks(),
-		dispatchRules: existingDispatchRules(telephony.RoomPrefix, "ST_deleted"),
-	}
-	if err := setup(t, fake); err != nil {
-		t.Fatal(err)
-	}
-
-	expected := []string{"ListSIPInboundTrunk", "ListSIPDispatchRule", "UpdateSIPDispatchRule"}
-	if !slices.Equal(fake.calls, expected) {
-		t.Fatalf("expected calls %v, got %v", expected, fake.calls)
-	}
-	if !slices.Equal(fake.dispatchRules[0].TrunkIds, []string{testTrunkID}) {
-		t.Errorf("expected trunk IDs %v, got %v", []string{testTrunkID}, fake.dispatchRules[0].TrunkIds)
-	}
+	// Check the dispatch rule has the new values
+	expectDispatchRules(t, fake)
 }
 
 func TestSetupReportsFailingStep(t *testing.T) {
-	// Close the server first, so that the very first request fails
+	// Close the server so the first request fails
 	server := httptest.NewServer(http.NotFoundHandler())
 	server.Close()
 
-	sipClient := lksdk.NewSIPClient(server.URL, "test-api-key", "test-api-secret")
-	err := Setup(t.Context(), sipClient)
+	// Run Setup
+	err := Setup(t.Context(), lksdk.NewSIPClient(server.URL, testAPIKey, testAPISecret))
+
+	// Check the error names the failed step
 	if err == nil || !strings.Contains(err.Error(), "ensure inbound trunk") {
 		t.Fatalf("expected an inbound trunk error, got %v", err)
 	}

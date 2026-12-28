@@ -92,6 +92,7 @@ import { parseCreateCallRequest } from "./schema.ts";
 ## Comments
 
 - Add a short step comment only where the code isn't easy to read on its own. Skip it when the code already says what it does.
+- Test files are the exception: single-line step comments are fine on any step, such as `// Start with nothing in LiveKit`, but never add big multi-line comments.
 - Step comments are one line, start with a verb, are capitalised, and have no full stop, such as `// Find or create the trunk that accepts our calls`. Never write multi-line or noun-first step comments.
 - Each file declares its constants right after the imports under a single `// Constants` label, test files included.
 - In Go, `// Constants` labels only `const` blocks. Each top-level `var` gets its own one- or two-word Title Case label with no full stop, such as `// Audio Format`.
