@@ -547,7 +547,7 @@ func (x *CallStarted) GetTo() string {
 
 type CallAnswered struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	AnsweredBy    AnsweredBy             `protobuf:"varint,2,opt,name=answered_by,json=answeredBy,proto3,enum=calls.v1.AnsweredBy" json:"answered_by,omitempty"`
+	By            AnsweredBy             `protobuf:"varint,2,opt,name=by,proto3,enum=calls.v1.AnsweredBy" json:"by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -582,16 +582,16 @@ func (*CallAnswered) Descriptor() ([]byte, []int) {
 	return file_calls_v1_events_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *CallAnswered) GetAnsweredBy() AnsweredBy {
+func (x *CallAnswered) GetBy() AnsweredBy {
 	if x != nil {
-		return x.AnsweredBy
+		return x.By
 	}
 	return AnsweredBy_ANSWERED_BY_UNSPECIFIED
 }
 
 type CallEnded struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	EndedBy       EndedBy                `protobuf:"varint,1,opt,name=ended_by,json=endedBy,proto3,enum=calls.v1.EndedBy" json:"ended_by,omitempty"`
+	By            EndedBy                `protobuf:"varint,1,opt,name=by,proto3,enum=calls.v1.EndedBy" json:"by,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -626,9 +626,9 @@ func (*CallEnded) Descriptor() ([]byte, []int) {
 	return file_calls_v1_events_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *CallEnded) GetEndedBy() EndedBy {
+func (x *CallEnded) GetBy() EndedBy {
 	if x != nil {
-		return x.EndedBy
+		return x.By
 	}
 	return EndedBy_ENDED_BY_UNSPECIFIED
 }
@@ -940,12 +940,11 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\vCallStarted\x121\n" +
 	"\tdirection\x18\x01 \x01(\x0e2\x13.calls.v1.DirectionR\tdirection\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
-	"\x02to\x18\x03 \x01(\tR\x02to\"E\n" +
-	"\fCallAnswered\x125\n" +
-	"\vanswered_by\x18\x02 \x01(\x0e2\x14.calls.v1.AnsweredByR\n" +
-	"answeredBy\"9\n" +
-	"\tCallEnded\x12,\n" +
-	"\bended_by\x18\x01 \x01(\x0e2\x11.calls.v1.EndedByR\aendedBy\"i\n" +
+	"\x02to\x18\x03 \x01(\tR\x02to\"4\n" +
+	"\fCallAnswered\x12$\n" +
+	"\x02by\x18\x02 \x01(\x0e2\x14.calls.v1.AnsweredByR\x02by\".\n" +
+	"\tCallEnded\x12!\n" +
+	"\x02by\x18\x01 \x01(\x0e2\x11.calls.v1.EndedByR\x02by\"i\n" +
 	"\x11ParticipantJoined\x12%\n" +
 	"\x0eparticipant_id\x18\x01 \x01(\tR\rparticipantId\x12-\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x19.calls.v1.ParticipantKindR\x04kind\"g\n" +
@@ -1028,8 +1027,8 @@ var file_calls_v1_events_proto_depIdxs = []int32{
 	13, // 8: calls.v1.CallEvent.agent_said:type_name -> calls.v1.AgentSaid
 	14, // 9: calls.v1.CallEvent.agent_heard:type_name -> calls.v1.AgentHeard
 	0,  // 10: calls.v1.CallStarted.direction:type_name -> calls.v1.Direction
-	1,  // 11: calls.v1.CallAnswered.answered_by:type_name -> calls.v1.AnsweredBy
-	2,  // 12: calls.v1.CallEnded.ended_by:type_name -> calls.v1.EndedBy
+	1,  // 11: calls.v1.CallAnswered.by:type_name -> calls.v1.AnsweredBy
+	2,  // 12: calls.v1.CallEnded.by:type_name -> calls.v1.EndedBy
 	3,  // 13: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
 	3,  // 14: calls.v1.ParticipantLeft.kind:type_name -> calls.v1.ParticipantKind
 	15, // [15:15] is the sub-list for method output_type

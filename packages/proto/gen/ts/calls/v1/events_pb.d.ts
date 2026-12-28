@@ -127,9 +127,9 @@ export declare const CallStartedSchema: GenMessage<CallStarted>;
  */
 export declare type CallAnswered = Message<"calls.v1.CallAnswered"> & {
   /**
-   * @generated from field: calls.v1.AnsweredBy answered_by = 2;
+   * @generated from field: calls.v1.AnsweredBy by = 2;
    */
-  answeredBy: AnsweredBy;
+  by: AnsweredBy;
 };
 
 /**
@@ -143,9 +143,9 @@ export declare const CallAnsweredSchema: GenMessage<CallAnswered>;
  */
 export declare type CallEnded = Message<"calls.v1.CallEnded"> & {
   /**
-   * @generated from field: calls.v1.EndedBy ended_by = 1;
+   * @generated from field: calls.v1.EndedBy by = 1;
    */
-  endedBy: EndedBy;
+  by: EndedBy;
 };
 
 /**

@@ -165,7 +165,7 @@ func (c *Consumer) handle(ctx context.Context, message jetstream.Msg) {
 		if callID != "" {
 			c.publish(&callsv1.CallEvent{
 				CallId: callID,
-				Event:  &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: callsv1.EndedBy_ENDED_BY_PLATFORM}},
+				Event:  &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{By: callsv1.EndedBy_ENDED_BY_PLATFORM}},
 			})
 		}
 		if err := message.Term(); err != nil {

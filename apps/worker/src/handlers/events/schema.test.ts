@@ -52,7 +52,7 @@ test("a valid event keeps its IDs, time, and payload", () => {
   assert.equal(event.event.value.text, "Hello");
 });
 
-test("events with a known direction, answered_by, or ended_by are accepted", () => {
+test("events with a known direction or by field are accepted", () => {
   assert.doesNotThrow(() =>
     parseCallEvent(
       encode({
@@ -63,13 +63,13 @@ test("events with a known direction, answered_by, or ended_by are accepted", () 
   assert.doesNotThrow(() =>
     parseCallEvent(
       encode({
-        event: { case: "callAnswered", value: { answeredBy: AnsweredBy.SIP } },
+        event: { case: "callAnswered", value: { by: AnsweredBy.SIP } },
       }),
     ),
   );
   assert.doesNotThrow(() =>
     parseCallEvent(
-      encode({ event: { case: "callEnded", value: { endedBy: EndedBy.SIP } } }),
+      encode({ event: { case: "callEnded", value: { by: EndedBy.SIP } } }),
     ),
   );
 });
@@ -95,7 +95,7 @@ test("events without an ID, call ID, time, or payload are rejected", () => {
   assert.throws(() => parseCallEvent(encode({})), /Missing payload/);
 });
 
-test("events with an unspecified direction, answered_by, or ended_by are rejected", () => {
+test("events with an unspecified direction or by field are rejected", () => {
   assert.throws(
     () => parseCallEvent(encode({ event: { case: "callStarted", value: {} } })),
     /Invalid direction/,
@@ -103,10 +103,10 @@ test("events with an unspecified direction, answered_by, or ended_by are rejecte
   assert.throws(
     () =>
       parseCallEvent(encode({ event: { case: "callAnswered", value: {} } })),
-    /Invalid answered_by/,
+    /Invalid call_answered by/,
   );
   assert.throws(
     () => parseCallEvent(encode({ event: { case: "callEnded", value: {} } })),
-    /Invalid ended_by/,
+    /Invalid call_ended by/,
   );
 });

@@ -50,7 +50,7 @@ func (r *recorder) PublishCallStarted(direction callsv1.Direction, from, to stri
 //   - answeredBy: who answered the call
 func (r *recorder) PublishCallAnswered(answeredBy callsv1.AnsweredBy) {
 	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{AnsweredBy: answeredBy}},
+		Event: &callsv1.CallEvent_CallAnswered{CallAnswered: &callsv1.CallAnswered{By: answeredBy}},
 	})
 }
 
@@ -118,7 +118,7 @@ func (r *recorder) PublishDtmfSent(digits string) {
 //   - endedBy: who ended the call
 func (r *recorder) PublishCallEnded(endedBy callsv1.EndedBy) {
 	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{EndedBy: endedBy}},
+		Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{By: endedBy}},
 	})
 }
 

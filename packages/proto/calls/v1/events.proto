@@ -31,11 +31,11 @@ message CallStarted {
 }
 
 message CallAnswered {
-  AnsweredBy answered_by = 2;
+  AnsweredBy by = 2;
 }
 
 message CallEnded {
-  EndedBy ended_by = 1;
+  EndedBy by = 1;
 }
 
 message ParticipantJoined {

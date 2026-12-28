@@ -231,7 +231,7 @@ func TestHandleEndsAndDropsInvalidRequests(t *testing.T) {
 
 			// Check the platform ended the call
 			event := recorder.published
-			if event.GetCallId() != testCallID || event.GetCallEnded().GetEndedBy() != callsv1.EndedBy_ENDED_BY_PLATFORM {
+			if event.GetCallId() != testCallID || event.GetCallEnded().GetBy() != callsv1.EndedBy_ENDED_BY_PLATFORM {
 				t.Errorf("expected the platform to end the call, got %v", event)
 			}
 		})

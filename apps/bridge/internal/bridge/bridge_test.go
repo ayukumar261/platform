@@ -236,7 +236,7 @@ func callStarted(direction callsv1.Direction, from, to string) *callsv1.CallEven
 //   - the CallAnswered event
 func callAnswered(answeredBy callsv1.AnsweredBy) *callsv1.CallEvent {
 	return &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_CallAnswered{
-		CallAnswered: &callsv1.CallAnswered{AnsweredBy: answeredBy},
+		CallAnswered: &callsv1.CallAnswered{By: answeredBy},
 	}}
 }
 
@@ -275,7 +275,7 @@ func participantLeft(kind callsv1.ParticipantKind) *callsv1.CallEvent {
 //   - the CallEnded event
 func callEnded(endedBy callsv1.EndedBy) *callsv1.CallEvent {
 	return &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_CallEnded{
-		CallEnded: &callsv1.CallEnded{EndedBy: endedBy},
+		CallEnded: &callsv1.CallEnded{By: endedBy},
 	}}
 }
 

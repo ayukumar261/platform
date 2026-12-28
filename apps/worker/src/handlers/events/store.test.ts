@@ -141,7 +141,7 @@ test("call_answered is saved with who answered and leaves the call unchanged", a
     database,
     callEvent({
       case: "callAnswered",
-      value: { answeredBy: AnsweredBy.AGENT },
+      value: { by: AnsweredBy.AGENT },
     }),
   );
 
@@ -149,7 +149,7 @@ test("call_answered is saved with who answered and leaves the call unchanged", a
   assert.deepEqual(queries[1]?.parameters.slice(2), [
     "call_answered",
     OCCURRED_AT,
-    { answered_by: "ANSWERED_BY_AGENT" },
+    { by: "ANSWERED_BY_AGENT" },
   ]);
 });
 
@@ -158,14 +158,14 @@ test("call_ended is saved with who ended the call and leaves it unchanged", asyn
 
   await storeCallEvent(
     database,
-    callEvent({ case: "callEnded", value: { endedBy: EndedBy.SIP } }),
+    callEvent({ case: "callEnded", value: { by: EndedBy.SIP } }),
   );
 
   assert.equal(queries.length, 2);
   assert.deepEqual(queries[1]?.parameters.slice(2), [
     "call_ended",
     OCCURRED_AT,
-    { ended_by: "ENDED_BY_SIP" },
+    { by: "ENDED_BY_SIP" },
   ]);
 });
 

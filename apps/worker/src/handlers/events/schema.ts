@@ -45,15 +45,15 @@ export function parseCallEvent(data: Uint8Array): ParsedCallEvent {
   }
   if (
     event.event.case === "callAnswered" &&
-    !ANSWERED_BY.includes(event.event.value.answeredBy)
+    !ANSWERED_BY.includes(event.event.value.by)
   ) {
-    throw new Error("Invalid answered_by");
+    throw new Error("Invalid call_answered by");
   }
   if (
     event.event.case === "callEnded" &&
-    !ENDED_BY.includes(event.event.value.endedBy)
+    !ENDED_BY.includes(event.event.value.by)
   ) {
-    throw new Error("Invalid ended_by");
+    throw new Error("Invalid call_ended by");
   }
   return event as ParsedCallEvent;
 }

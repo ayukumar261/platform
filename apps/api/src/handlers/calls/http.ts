@@ -130,7 +130,7 @@ export function createCall(
             callId,
             type: "call_ended",
             occurredAt: new Date(),
-            payload: { ended_by: "ENDED_BY_PLATFORM" },
+            payload: { by: "ENDED_BY_PLATFORM" },
           })
           .execute();
       }

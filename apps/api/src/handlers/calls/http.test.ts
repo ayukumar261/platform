@@ -200,7 +200,7 @@ test("POST /call saves a call_ended event when NATS does not confirm the call", 
   assert.equal(callId, call?.parameters[0]);
   assert.equal(type, "call_ended");
   assert.ok(occurredAt instanceof Date);
-  assert.deepEqual(payload, { ended_by: "ENDED_BY_PLATFORM" });
+  assert.deepEqual(payload, { by: "ENDED_BY_PLATFORM" });
 });
 
 test("POST /call does not queue a call that cannot be saved", async (t) => {
@@ -347,7 +347,7 @@ test("GET /call/:id returns the call with its events and transcript", async (t) 
         id: "event-1",
         type: "call_answered",
         occurred_at: new Date("2026-12-24T10:00:05Z"),
-        payload: { answered_by: "ANSWERED_BY_SIP" },
+        payload: { by: "ANSWERED_BY_SIP" },
       },
       {
         id: "event-2",
@@ -375,7 +375,7 @@ test("GET /call/:id returns the call with its events and transcript", async (t) 
         id: "event-1",
         type: "call_answered",
         occurredAt: "2026-12-24T10:00:05.000Z",
-        payload: { answeredBy: "ANSWERED_BY_SIP" },
+        payload: { by: "ANSWERED_BY_SIP" },
       },
       {
         id: "event-2",
