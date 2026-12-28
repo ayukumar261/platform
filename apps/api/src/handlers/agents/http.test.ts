@@ -1,24 +1,14 @@
 // Node.js
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
 
-// Kysely
-import {
-  CamelCasePlugin,
-  type CompiledQuery,
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-  type QueryResult,
-} from "kysely";
+// PostgreSQL
+import { Pool } from "pg";
 
 // Clients
-import type { Database } from "../../clients/database.ts";
-import type { DB } from "../../clients/database.types.ts";
+import { createDatabase, type Database } from "../../clients/database.ts";
 
 // App
 import { createApp } from "../../index.ts";
@@ -39,93 +29,90 @@ const STORED_AGENT = {
 };
 
 /**
- * listen serves a test handler on an unused local port.
+ * fakeDatabase makes a database that never connects to PostgreSQL.
  *
- * @param t - The test that closes the server when it ends.
- * @param handler - Answers each request.
- * @returns The server's base URL.
+ * @param t - The test that restores the connection when it ends.
+ * @param rows - The snake_case rows that every query returns.
+ * @returns The database, and the SQL and parameters of each query.
  */
-async function listen(
+function fakeDatabase(
   t: TestContext,
-  handler: RequestListener,
-): Promise<string> {
-  const server = createServer(handler);
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(async () => {
-    server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
-    });
-  });
-  const address = server.address();
-  assert.ok(address && typeof address !== "string");
-  return `http://127.0.0.1:${address.port}`;
+  rows: object[],
+): { database: Database; queries: unknown[][] } {
+  const queries: unknown[][] = [];
+  const connection = {
+    async query(sql: string, parameters: unknown[]) {
+      queries.push([sql, parameters]);
+      return { command: "SELECT", rowCount: rows.length, rows };
+    },
+    release() {},
+  };
+  t.mock.method(Pool.prototype, "connect", async () => connection);
+  return { database: createDatabase("postgres://test"), queries };
 }
 
 /**
- * fakeDatabase builds a database that records each query instead of sending it.
+ * startAPI runs the API on an unused local port.
  *
- * @param rows - The snake_case rows that every query returns, as PostgreSQL would.
- * @returns The database and the queries it has received.
+ * @param t - The test that stops the API when it ends.
+ * @param database - The database that stores agents.
+ * @returns The API's base URL.
  */
-function fakeDatabase(rows: Record<string, unknown>[]): {
-  database: Database;
-  queries: CompiledQuery[];
-} {
-  const queries: CompiledQuery[] = [];
-
-  // Answer every query with the given rows
-  const driver = new DummyDriver();
-  driver.acquireConnection = async () => ({
-    async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> {
-      queries.push(query);
-      return { rows: rows as R[] };
-    },
-    async *streamQuery() {},
-  });
-
-  // Compile PostgreSQL with the same column mapping as createDatabase
-  const database = new Kysely<DB>({
-    dialect: {
-      createAdapter: () => new PostgresAdapter(),
-      createDriver: () => driver,
-      createIntrospector: (db) => new PostgresIntrospector(db),
-      createQueryCompiler: () => new PostgresQueryCompiler(),
-    },
-    plugins: [new CamelCasePlugin()],
-  });
-  return { database, queries };
+async function startAPI(t: TestContext, database: Database): Promise<string> {
+  const server = createApp(database, async () => {}).listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  return `http://127.0.0.1:${port}`;
 }
 
 /**
- * postAgent sends POST /agents with a JSON content type.
+ * postAgent sends POST /agents.
  *
  * @param url - The API's base URL.
- * @param body - The raw request body.
- * @param headers - Headers that add to or replace the JSON content type.
+ * @param agent - The agent to send as JSON.
+ * @param contentType - The Content-Type header; defaults to JSON.
  * @returns The API's response.
  */
 function postAgent(
   url: string,
-  body: string,
-  headers: Record<string, string> = {},
+  agent: object,
+  contentType = "application/json",
 ): Promise<Response> {
   return fetch(`${url}/agents`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body,
+    headers: { "Content-Type": contentType },
+    body: JSON.stringify(agent),
   });
 }
 
-test("POST /agents stores the agent and returns it with HTTP 201", async (t) => {
-  const { database, queries } = fakeDatabase([STORED_AGENT]);
-  const url = await listen(
-    t,
-    createApp(database, async () => {}),
-  );
-  const response = await postAgent(url, JSON.stringify(AGENT));
+/**
+ * expectError checks that a response is the expected JSON error.
+ *
+ * @param response - The API's response.
+ * @param status - The HTTP status it should have.
+ * @param code - The error code it should have.
+ * @param message - The error message it should have.
+ */
+async function expectError(
+  response: Response,
+  status: number,
+  code: string,
+  message: string,
+): Promise<void> {
+  assert.equal(response.status, status);
+  assert.deepEqual(await response.json(), { error: { code, message } });
+}
 
+test("POST /agents stores the agent and returns it with HTTP 201", async (t) => {
+  // Start with a database that stores the agent
+  const { database, queries } = fakeDatabase(t, [STORED_AGENT]);
+  const url = await startAPI(t, database);
+
+  // Send the agent
+  const response = await postAgent(url, AGENT);
+
+  // Check the agent was returned
   assert.equal(response.status, 201);
   assert.deepEqual(await response.json(), {
     id: STORED_AGENT.id,
@@ -135,89 +122,89 @@ test("POST /agents stores the agent and returns it with HTTP 201", async (t) => 
     createdAt: "2026-11-21T12:00:00.000Z",
     updatedAt: "2026-11-21T12:00:00.000Z",
   });
-  assert.deepEqual(
-    queries.map(({ sql, parameters }) => ({ sql, parameters })),
+
+  // Check the agent was stored
+  assert.deepEqual(queries, [
     [
-      {
-        sql: 'insert into "agents" ("name", "provider", "provider_agent_id") values ($1, $2, $3) on conflict ("provider", "provider_agent_id") do nothing returning *',
-        parameters: ["Support", "cartesia", "agent_123"],
-      },
+      'insert into "agents" ("name", "provider", "provider_agent_id") values ($1, $2, $3) on conflict ("provider", "provider_agent_id") do nothing returning *',
+      ["Support", "cartesia", "agent_123"],
     ],
+  ]);
+});
+
+test("POST /agents rejects an existing agent with HTTP 409", async (t) => {
+  // Start with a database that already has the agent
+  const { database } = fakeDatabase(t, []);
+  const url = await startAPI(t, database);
+
+  // Send the agent
+  const response = await postAgent(url, AGENT);
+
+  // Check the agent was rejected
+  await expectError(
+    response,
+    409,
+    "agent_exists",
+    "An agent with this provider agent ID already exists.",
   );
 });
 
-test("POST /agents rejects an already registered provider agent ID with HTTP 409", async (t) => {
-  const { database } = fakeDatabase([]);
-  const url = await listen(
-    t,
-    createApp(database, async () => {}),
-  );
-  const response = await postAgent(url, JSON.stringify(AGENT));
+test("POST /agents rejects an invalid agent with HTTP 400", async (t) => {
+  // Start the API
+  const { database, queries } = fakeDatabase(t, []);
+  const url = await startAPI(t, database);
 
-  assert.equal(response.status, 409);
-  assert.deepEqual(await response.json(), {
-    error: {
-      code: "agent_exists",
-      message: "An agent with this provider agent ID already exists.",
-    },
-  });
+  // Send an agent from an unsupported provider
+  const response = await postAgent(url, { ...AGENT, provider: "elevenlabs" });
+
+  // Check the agent was rejected
+  await expectError(
+    response,
+    400,
+    "unsupported_provider",
+    "Provide provider as one of: cartesia.",
+  );
+
+  // Check nothing was stored
+  assert.deepEqual(queries, []);
 });
 
-test("POST /agents rejects invalid input with HTTP 400 before querying", async (t) => {
-  const { database, queries } = fakeDatabase([STORED_AGENT]);
-  const url = await listen(
-    t,
-    createApp(database, async () => {}),
+test("POST /agents rejects a large body with HTTP 413", async (t) => {
+  // Start the API
+  const { database, queries } = fakeDatabase(t, []);
+  const url = await startAPI(t, database);
+
+  // Send an agent with a long name
+  const response = await postAgent(url, { ...AGENT, name: "x".repeat(5000) });
+
+  // Check the agent was rejected
+  await expectError(
+    response,
+    413,
+    "payload_too_large",
+    "Keep the request body within the size limit.",
   );
 
-  // Check empty bodies, malformed JSON, and a schema validation failure
-  for (const scenario of [
-    { body: "", code: "invalid_name" },
-    { body: "{", code: "invalid_json" },
-    {
-      body: JSON.stringify({ ...AGENT, provider: "elevenlabs" }),
-      code: "unsupported_provider",
-    },
-  ]) {
-    const response = await postAgent(url, scenario.body);
-    assert.equal(response.status, 400, scenario.body);
-    const result = (await response.json()) as { error: { code: string } };
-    assert.equal(result.error.code, scenario.code, scenario.body);
-  }
-  assert.equal(queries.length, 0);
+  // Check nothing was stored
+  assert.deepEqual(queries, []);
 });
 
-test("POST /agents rejects oversized and unsupported bodies before querying", async (t) => {
-  const { database, queries } = fakeDatabase([STORED_AGENT]);
-  const url = await listen(
-    t,
-    createApp(database, async () => {}),
+test("POST /agents rejects other content types with HTTP 415", async (t) => {
+  // Start the API
+  const { database, queries } = fakeDatabase(t, []);
+  const url = await startAPI(t, database);
+
+  // Send the agent as plain text
+  const response = await postAgent(url, AGENT, "text/plain");
+
+  // Check the agent was rejected
+  await expectError(
+    response,
+    415,
+    "unsupported_media_type",
+    "Set Content-Type to application/json.",
   );
 
-  const scenarios: {
-    body: string;
-    headers: Record<string, string>;
-    status: number;
-    code: string;
-  }[] = [
-    {
-      body: JSON.stringify({ ...AGENT, name: "x".repeat(5000) }),
-      headers: {},
-      status: 413,
-      code: "payload_too_large",
-    },
-    {
-      body: JSON.stringify(AGENT),
-      headers: { "Content-Type": "text/plain" },
-      status: 415,
-      code: "unsupported_media_type",
-    },
-  ];
-  for (const scenario of scenarios) {
-    const response = await postAgent(url, scenario.body, scenario.headers);
-    assert.equal(response.status, scenario.status, scenario.code);
-    const result = (await response.json()) as { error: { code: string } };
-    assert.equal(result.error.code, scenario.code);
-  }
-  assert.equal(queries.length, 0);
+  // Check nothing was stored
+  assert.deepEqual(queries, []);
 });

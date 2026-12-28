@@ -2,9 +2,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-// Errors
-import { BadRequestError } from "../../lib/errors/index.ts";
-
 // Handlers
 import { parseCreateAgentRequest } from "./schema.ts";
 
@@ -16,67 +13,56 @@ const AGENT = {
 };
 
 /**
- * expectBadRequest checks that parsing body fails with a BadRequestError.
+ * expectBadRequest checks that parsing a body fails with a BadRequestError.
  *
  * @param body - The invalid request body.
- * @param code - The error code the body should produce.
+ * @param code - The error code it should produce.
  */
 function expectBadRequest(body: unknown, code: string): void {
-  assert.throws(
-    () => parseCreateAgentRequest(body),
-    (error: unknown) => {
-      assert.ok(error instanceof BadRequestError);
-      assert.equal(error.code, code);
-      return true;
-    },
-    `Body: ${JSON.stringify(body)}`,
-  );
+  assert.throws(() => parseCreateAgentRequest(body), {
+    name: "BadRequestError",
+    code,
+  });
 }
 
-test("parseCreateAgentRequest accepts a named agent from a supported provider", () => {
+test("parseCreateAgentRequest accepts an agent from a supported provider", () => {
+  // Check the agent is the same
   assert.deepEqual(parseCreateAgentRequest(AGENT), AGENT);
 });
 
-test("parseCreateAgentRequest rejects non-object bodies with invalid_request", () => {
+test("parseCreateAgentRequest rejects other bodies with invalid_request", () => {
+  // Try bodies that are not objects
   for (const body of [undefined, null, [], true, 123, "agent_123"]) {
     expectBadRequest(body, "invalid_request");
   }
 });
 
 test("parseCreateAgentRequest rejects extra fields with unknown_field", () => {
+  // Try fields that cannot be set
   for (const extra of [{ id: "1" }, { provider_agent_id: "agent_123" }]) {
     expectBadRequest({ ...AGENT, ...extra }, "unknown_field");
   }
 });
 
-test("parseCreateAgentRequest rejects missing or blank names with invalid_name", () => {
-  expectBadRequest(
-    { provider: "cartesia", providerAgentId: "agent_123" },
-    "invalid_name",
-  );
-  for (const name of [null, 123, [], "", "   "]) {
+test("parseCreateAgentRequest rejects invalid names with invalid_name", () => {
+  // Try missing and blank names
+  for (const name of [undefined, null, 123, [], "", "   "]) {
     expectBadRequest({ ...AGENT, name }, "invalid_name");
   }
 });
 
-test("parseCreateAgentRequest rejects missing or unknown providers with unsupported_provider", () => {
-  expectBadRequest(
-    { name: "Support", providerAgentId: "agent_123" },
-    "unsupported_provider",
-  );
-  for (const provider of [null, 1, "", "Cartesia", "elevenlabs"]) {
+test("parseCreateAgentRequest rejects other providers with unsupported_provider", () => {
+  // Try missing and unknown providers
+  for (const provider of [undefined, null, 1, "", "Cartesia", "elevenlabs"]) {
     expectBadRequest({ ...AGENT, provider }, "unsupported_provider");
   }
 });
 
-test("parseCreateAgentRequest rejects missing or malformed provider agent IDs with invalid_provider_agent_id", () => {
-  expectBadRequest(
-    { name: "Support", provider: "cartesia" },
-    "invalid_provider_agent_id",
-  );
-  for (const providerAgentId of [null, 123, "", " ", " agent_123", "a b"]) {
+test("parseCreateAgentRequest rejects invalid agent IDs with invalid_provider_agent_id", () => {
+  // Try missing IDs and IDs with spaces
+  for (const id of [undefined, null, 123, "", " ", " agent_123", "a b"]) {
     expectBadRequest(
-      { ...AGENT, providerAgentId },
+      { ...AGENT, providerAgentId: id },
       "invalid_provider_agent_id",
     );
   }
