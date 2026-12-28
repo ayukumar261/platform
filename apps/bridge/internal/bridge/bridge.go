@@ -3,6 +3,7 @@ package bridge
 import (
 	// Standard Library
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -63,7 +64,7 @@ func (b *Bridge) Answer(ctx context.Context, request telephony.InboundRequest) e
 	call, err := b.calls.Attach(setup, request)
 	cancel()
 	if err != nil {
-		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM)
+		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM, callsv1.EndedReason_ENDED_REASON_UNSPECIFIED)
 		return fmt.Errorf("attach inbound call: %w", err)
 	}
 
@@ -86,7 +87,7 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 
 	trunkID, ok := b.trunkIDs[request.Carrier]
 	if !ok {
-		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM)
+		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM, callsv1.EndedReason_ENDED_REASON_UNSPECIFIED)
 		return fmt.Errorf("unknown carrier %q", request.Carrier)
 	}
 
@@ -100,7 +101,24 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 	})
 	cancel()
 	if err != nil {
-		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM)
+		reason := callsv1.EndedReason_ENDED_REASON_UNSPECIFIED
+
+		// Check for a busy line
+		if errors.Is(err, telephony.ErrBusy) {
+			reason = callsv1.EndedReason_ENDED_REASON_BUSY
+		}
+
+		// Check for a call that nobody answered
+		if errors.Is(err, telephony.ErrNoAnswer) {
+			reason = callsv1.EndedReason_ENDED_REASON_NO_ANSWER
+		}
+
+		// Check for a declined call
+		if errors.Is(err, telephony.ErrDeclined) {
+			reason = callsv1.EndedReason_ENDED_REASON_DECLINED
+		}
+
+		recorder.PublishCallEnded(callsv1.EndedBy_ENDED_BY_PLATFORM, reason)
 		return fmt.Errorf("dial outbound call: %w", err)
 	}
 
@@ -108,8 +126,8 @@ func (b *Bridge) Dial(ctx context.Context, request outbound.Request) error {
 }
 
 // talk lets the call's agent talk, returns when the call ends, and publishes
-// who ended it. relay.Connect publishes what happens in between. A call that
-// fails counts as ended by the platform.
+// who ended it and why. relay.Connect publishes what happens in between. A
+// call that fails counts as ended by the platform, and has no reason.
 //
 // Parameters:
 //   - ctx: hangs up early if it is cancelled
@@ -126,6 +144,13 @@ func (b *Bridge) talk(ctx context.Context, call telephony.Call, answeredBy calls
 	recorder.PublishParticipantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP)
 
 	endedBy, err := relay.Connect(ctx, call, b.agents, recorder.agentID, recorder)
-	recorder.PublishCallEnded(endedBy)
+
+	// Handle a call that failed
+	if endedBy == callsv1.EndedBy_ENDED_BY_PLATFORM {
+		recorder.PublishCallEnded(endedBy, callsv1.EndedReason_ENDED_REASON_UNSPECIFIED)
+		return err
+	}
+
+	recorder.PublishCallEnded(endedBy, callsv1.EndedReason_ENDED_REASON_HANG_UP)
 	return err
 }

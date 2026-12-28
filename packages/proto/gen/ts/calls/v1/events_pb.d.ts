@@ -146,6 +146,11 @@ export declare type CallEnded = Message<"calls.v1.CallEnded"> & {
    * @generated from field: calls.v1.EndedBy by = 1;
    */
   by: EndedBy;
+
+  /**
+   * @generated from field: calls.v1.EndedReason reason = 2;
+   */
+  reason: EndedReason;
 };
 
 /**
@@ -339,6 +344,41 @@ export enum EndedBy {
  * Describes the enum calls.v1.EndedBy.
  */
 export declare const EndedBySchema: GenEnum<EndedBy>;
+
+/**
+ * @generated from enum calls.v1.EndedReason
+ */
+export enum EndedReason {
+  /**
+   * @generated from enum value: ENDED_REASON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ENDED_REASON_HANG_UP = 1;
+   */
+  HANG_UP = 1,
+
+  /**
+   * @generated from enum value: ENDED_REASON_BUSY = 2;
+   */
+  BUSY = 2,
+
+  /**
+   * @generated from enum value: ENDED_REASON_NO_ANSWER = 3;
+   */
+  NO_ANSWER = 3,
+
+  /**
+   * @generated from enum value: ENDED_REASON_DECLINED = 4;
+   */
+  DECLINED = 4,
+}
+
+/**
+ * Describes the enum calls.v1.EndedReason.
+ */
+export declare const EndedReasonSchema: GenEnum<EndedReason>;
 
 /**
  * @generated from enum calls.v1.ParticipantKind

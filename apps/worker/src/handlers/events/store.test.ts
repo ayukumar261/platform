@@ -24,6 +24,7 @@ import {
   CallEventSchema,
   Direction,
   EndedBy,
+  EndedReason,
 } from "@repo/proto/calls/v1/events";
 
 // Clients
@@ -153,19 +154,22 @@ test("call_answered is saved with who answered and leaves the call unchanged", a
   ]);
 });
 
-test("call_ended is saved with who ended the call and leaves it unchanged", async () => {
+test("call_ended is saved with who ended the call and why", async () => {
   const { database, queries } = fakeDatabase();
 
   await storeCallEvent(
     database,
-    callEvent({ case: "callEnded", value: { by: EndedBy.SIP } }),
+    callEvent({
+      case: "callEnded",
+      value: { by: EndedBy.SIP, reason: EndedReason.HANG_UP },
+    }),
   );
 
   assert.equal(queries.length, 2);
   assert.deepEqual(queries[1]?.parameters.slice(2), [
     "call_ended",
     OCCURRED_AT,
-    { by: "ENDED_BY_SIP" },
+    { by: "ENDED_BY_SIP", reason: "ENDED_REASON_HANG_UP" },
   ]);
 });
 

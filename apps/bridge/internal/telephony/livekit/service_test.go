@@ -19,6 +19,7 @@ import (
 
 	// LiveKit
 	"github.com/livekit/protocol/livekit"
+	"github.com/livekit/protocol/utils/xtwirp"
 
 	// Protobuf
 	"google.golang.org/protobuf/proto"
@@ -284,6 +285,47 @@ func TestDialHangsUpWhenNobodyAnswers(t *testing.T) {
 
 	// Check nobody is left in the room
 	expectHangUp(t, fake, room, room.identities[callsv1.ParticipantKind_PARTICIPANT_KIND_SIP])
+}
+
+func TestDialReportsWhyNobodyTalked(t *testing.T) {
+	// List what LiveKit says for each reason
+	for name, test := range map[string]struct {
+		dialErr  error
+		expected error
+	}{
+		"busy here":       {xtwirp.ToError(&livekit.SIPStatus{Code: livekit.SIPStatusCode_SIP_STATUS_BUSY_HERE}), telephony.ErrBusy},
+		"busy everywhere": {xtwirp.ToError(&livekit.SIPStatus{Code: livekit.SIPStatusCode_SIP_STATUS_GLOBAL_BUSY_EVERYWHERE}), telephony.ErrBusy},
+		"unavailable":     {xtwirp.ToError(&livekit.SIPStatus{Code: livekit.SIPStatusCode_SIP_STATUS_TEMPORARILY_UNAVAILABLE}), telephony.ErrNoAnswer},
+		"request timeout": {xtwirp.ToError(&livekit.SIPStatus{Code: livekit.SIPStatusCode_SIP_STATUS_REQUEST_TIMEOUT}), telephony.ErrNoAnswer},
+		"ringing timeout": {twirp.NewError(twirp.Canceled, "sip request timed out"), telephony.ErrNoAnswer},
+		"declined":        {xtwirp.ToError(&livekit.SIPStatus{Code: livekit.SIPStatusCode_SIP_STATUS_GLOBAL_DECLINE}), telephony.ErrDeclined},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Start with a dial that fails
+			fake := &fakeLiveKit{dialErr: test.dialErr}
+
+			// Check the reason
+			if _, err := dial(t.Context(), newTestService(t, fake, &fakeRoom{})); !errors.Is(err, test.expected) {
+				t.Errorf("expected %v, got %v", test.expected, err)
+			}
+		})
+	}
+}
+
+func TestDialReportsOtherFailures(t *testing.T) {
+	// Start with a number that does not exist
+	fake := &fakeLiveKit{dialErr: xtwirp.ToError(&livekit.SIPStatus{Code: livekit.SIPStatusCode_SIP_STATUS_NOTFOUND})}
+
+	// Dial the participant
+	_, err := dial(t.Context(), newTestService(t, fake, &fakeRoom{}))
+	if err == nil {
+		t.Fatal("expected a dial error")
+	}
+
+	// Check no other reason was given
+	if errors.Is(err, telephony.ErrBusy) || errors.Is(err, telephony.ErrNoAnswer) || errors.Is(err, telephony.ErrDeclined) {
+		t.Errorf("expected only a dial error, got %v", err)
+	}
 }
 
 func TestDialHangsUpWhenAudioDoesNotStart(t *testing.T) {

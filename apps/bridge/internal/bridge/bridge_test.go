@@ -270,12 +270,13 @@ func participantLeft(kind callsv1.ParticipantKind) *callsv1.CallEvent {
 //
 // Parameters:
 //   - endedBy: who ended the call
+//   - reason: why the call ended, or unspecified if it failed
 //
 // Returns:
 //   - the CallEnded event
-func callEnded(endedBy callsv1.EndedBy) *callsv1.CallEvent {
+func callEnded(endedBy callsv1.EndedBy, reason callsv1.EndedReason) *callsv1.CallEvent {
 	return &callsv1.CallEvent{CallId: testCallID, Event: &callsv1.CallEvent_CallEnded{
-		CallEnded: &callsv1.CallEnded{By: endedBy},
+		CallEnded: &callsv1.CallEnded{By: endedBy, Reason: reason},
 	}}
 }
 
@@ -322,7 +323,7 @@ func TestAnswerConnectsInboundAgent(t *testing.T) {
 		participantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
 		participantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
 		participantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
-		callEnded(callsv1.EndedBy_ENDED_BY_AGENT),
+		callEnded(callsv1.EndedBy_ENDED_BY_AGENT, callsv1.EndedReason_ENDED_REASON_HANG_UP),
 	)
 }
 
@@ -339,7 +340,7 @@ func TestAnswerEndsCallWhenItCannotJoin(t *testing.T) {
 	// Check what was published
 	expectEvents(t, bridge,
 		callStarted(callsv1.Direction_DIRECTION_INBOUND, testParticipantNumber, testNumber),
-		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM),
+		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM, callsv1.EndedReason_ENDED_REASON_UNSPECIFIED),
 	)
 }
 
@@ -359,7 +360,7 @@ func TestAnswerEndsCallWhenAgentFails(t *testing.T) {
 		callAnswered(callsv1.AnsweredBy_ANSWERED_BY_AGENT),
 		participantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
 		participantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
-		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM),
+		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM, callsv1.EndedReason_ENDED_REASON_UNSPECIFIED),
 	)
 }
 
@@ -383,7 +384,7 @@ func TestAnswerEndsCallWhenCancelled(t *testing.T) {
 		participantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
 		participantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
 		participantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
-		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM),
+		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM, callsv1.EndedReason_ENDED_REASON_UNSPECIFIED),
 	)
 }
 
@@ -416,25 +417,38 @@ func TestDialConnectsRequestedAgent(t *testing.T) {
 		participantJoined(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
 		participantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_AGENT),
 		participantLeft(callsv1.ParticipantKind_PARTICIPANT_KIND_SIP),
-		callEnded(callsv1.EndedBy_ENDED_BY_AGENT),
+		callEnded(callsv1.EndedBy_ENDED_BY_AGENT, callsv1.EndedReason_ENDED_REASON_HANG_UP),
 	)
 }
 
-func TestDialEndsCallWhenNobodyAnswers(t *testing.T) {
-	// Start with a participant who does not answer
-	bridge := newTestBridge()
-	bridge.service.err = errors.New("no answer")
+func TestDialEndsCallWithReason(t *testing.T) {
+	// List the reason for each failed dial
+	for _, test := range []struct {
+		err    error
+		reason callsv1.EndedReason
+	}{
+		{telephony.ErrBusy, callsv1.EndedReason_ENDED_REASON_BUSY},
+		{telephony.ErrNoAnswer, callsv1.EndedReason_ENDED_REASON_NO_ANSWER},
+		{telephony.ErrDeclined, callsv1.EndedReason_ENDED_REASON_DECLINED},
+		{errors.New("dial failed"), callsv1.EndedReason_ENDED_REASON_UNSPECIFIED},
+	} {
+		t.Run(test.err.Error(), func(t *testing.T) {
+			// Start with a dial that fails
+			bridge := newTestBridge()
+			bridge.service.err = test.err
 
-	// Dial the participant
-	if err := bridge.Dial(t.Context(), newOutboundRequest()); !errors.Is(err, bridge.service.err) {
-		t.Errorf("expected %v, got %v", bridge.service.err, err)
+			// Dial the participant
+			if err := bridge.Dial(t.Context(), newOutboundRequest()); !errors.Is(err, test.err) {
+				t.Errorf("expected %v, got %v", test.err, err)
+			}
+
+			// Check what was published
+			expectEvents(t, bridge,
+				callStarted(callsv1.Direction_DIRECTION_OUTBOUND, testNumber, testParticipantNumber),
+				callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM, test.reason),
+			)
+		})
 	}
-
-	// Check what was published
-	expectEvents(t, bridge,
-		callStarted(callsv1.Direction_DIRECTION_OUTBOUND, testNumber, testParticipantNumber),
-		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM),
-	)
 }
 
 func TestDialRejectsUnknownCarrier(t *testing.T) {
@@ -456,6 +470,6 @@ func TestDialRejectsUnknownCarrier(t *testing.T) {
 	// Check what was published
 	expectEvents(t, bridge,
 		callStarted(callsv1.Direction_DIRECTION_OUTBOUND, testNumber, testParticipantNumber),
-		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM),
+		callEnded(callsv1.EndedBy_ENDED_BY_PLATFORM, callsv1.EndedReason_ENDED_REASON_UNSPECIFIED),
 	)
 }

@@ -116,9 +116,10 @@ func (r *recorder) PublishDtmfSent(digits string) {
 //
 // Parameters:
 //   - endedBy: who ended the call
-func (r *recorder) PublishCallEnded(endedBy callsv1.EndedBy) {
+//   - reason: why the call ended, or unspecified if it failed
+func (r *recorder) PublishCallEnded(endedBy callsv1.EndedBy, reason callsv1.EndedReason) {
 	r.send(&callsv1.CallEvent{
-		Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{By: endedBy}},
+		Event: &callsv1.CallEvent_CallEnded{CallEnded: &callsv1.CallEnded{By: endedBy, Reason: reason}},
 	})
 }
 

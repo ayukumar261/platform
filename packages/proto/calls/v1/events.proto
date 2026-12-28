@@ -36,6 +36,7 @@ message CallAnswered {
 
 message CallEnded {
   EndedBy by = 1;
+  EndedReason reason = 2;
 }
 
 message ParticipantJoined {
@@ -81,6 +82,14 @@ enum EndedBy {
   ENDED_BY_AGENT = 1;
   ENDED_BY_SIP = 2;
   ENDED_BY_PLATFORM = 3;
+}
+
+enum EndedReason {
+  ENDED_REASON_UNSPECIFIED = 0;
+  ENDED_REASON_HANG_UP = 1;
+  ENDED_REASON_BUSY = 2;
+  ENDED_REASON_NO_ANSWER = 3;
+  ENDED_REASON_DECLINED = 4;
 }
 
 enum ParticipantKind {

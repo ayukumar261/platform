@@ -3,6 +3,7 @@ package telephony
 import (
 	// Standard Library
 	"context"
+	"errors"
 	"strings"
 
 	// Call Events
@@ -18,6 +19,13 @@ const (
 
 	Inbound  Direction = "inbound"
 	Outbound Direction = "outbound"
+)
+
+// Dial Errors
+var (
+	ErrBusy     = errors.New("busy")
+	ErrNoAnswer = errors.New("no answer")
+	ErrDeclined = errors.New("declined")
 )
 
 // Room Namespace

@@ -74,7 +74,8 @@ func New(url, apiKey, apiSecret string, publish events.Publish) *Service {
 //  2. Dial through the trunk and wait for an answer.
 //  3. Wait until the participant can hear the agent.
 //
-// If a step fails, Dial hangs up and leaves the room.
+// If a step fails, Dial hangs up and leaves the room. The error includes
+// telephony.ErrBusy, ErrNoAnswer, or ErrDeclined if that is why it failed.
 //
 // Parameters:
 //   - ctx: stops dialing early if it is cancelled or times out
@@ -113,6 +114,23 @@ func (s *Service) Dial(ctx context.Context, request telephony.OutboundRequest) (
 		WaitUntilAnswered:   true,
 	})
 	if err != nil {
+		status := lksdk.SIPStatusFrom(err).GetCode()
+
+		// Check for a busy line
+		if status == livekit.SIPStatusCode_SIP_STATUS_BUSY_HERE || status == livekit.SIPStatusCode_SIP_STATUS_GLOBAL_BUSY_EVERYWHERE {
+			err = fmt.Errorf("%w: %w", telephony.ErrBusy, err)
+		}
+
+		// Check for a call that nobody answered
+		if status == livekit.SIPStatusCode_SIP_STATUS_REQUEST_TIMEOUT || status == livekit.SIPStatusCode_SIP_STATUS_TEMPORARILY_UNAVAILABLE || strings.Contains(err.Error(), "sip request timed out") {
+			err = fmt.Errorf("%w: %w", telephony.ErrNoAnswer, err)
+		}
+
+		// Check for a declined call
+		if status == livekit.SIPStatusCode_SIP_STATUS_GLOBAL_DECLINE {
+			err = fmt.Errorf("%w: %w", telephony.ErrDeclined, err)
+		}
+
 		// Hang up, in case LiveKit placed the call before failing
 		return nil, errors.Join(fmt.Errorf("dial: %w", err), c.End(context.WithoutCancel(ctx)))
 	}

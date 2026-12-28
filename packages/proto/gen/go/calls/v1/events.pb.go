@@ -172,6 +172,61 @@ func (EndedBy) EnumDescriptor() ([]byte, []int) {
 	return file_calls_v1_events_proto_rawDescGZIP(), []int{2}
 }
 
+type EndedReason int32
+
+const (
+	EndedReason_ENDED_REASON_UNSPECIFIED EndedReason = 0
+	EndedReason_ENDED_REASON_HANG_UP     EndedReason = 1
+	EndedReason_ENDED_REASON_BUSY        EndedReason = 2
+	EndedReason_ENDED_REASON_NO_ANSWER   EndedReason = 3
+	EndedReason_ENDED_REASON_DECLINED    EndedReason = 4
+)
+
+// Enum value maps for EndedReason.
+var (
+	EndedReason_name = map[int32]string{
+		0: "ENDED_REASON_UNSPECIFIED",
+		1: "ENDED_REASON_HANG_UP",
+		2: "ENDED_REASON_BUSY",
+		3: "ENDED_REASON_NO_ANSWER",
+		4: "ENDED_REASON_DECLINED",
+	}
+	EndedReason_value = map[string]int32{
+		"ENDED_REASON_UNSPECIFIED": 0,
+		"ENDED_REASON_HANG_UP":     1,
+		"ENDED_REASON_BUSY":        2,
+		"ENDED_REASON_NO_ANSWER":   3,
+		"ENDED_REASON_DECLINED":    4,
+	}
+)
+
+func (x EndedReason) Enum() *EndedReason {
+	p := new(EndedReason)
+	*p = x
+	return p
+}
+
+func (x EndedReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EndedReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_calls_v1_events_proto_enumTypes[3].Descriptor()
+}
+
+func (EndedReason) Type() protoreflect.EnumType {
+	return &file_calls_v1_events_proto_enumTypes[3]
+}
+
+func (x EndedReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EndedReason.Descriptor instead.
+func (EndedReason) EnumDescriptor() ([]byte, []int) {
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{3}
+}
+
 type ParticipantKind int32
 
 const (
@@ -205,11 +260,11 @@ func (x ParticipantKind) String() string {
 }
 
 func (ParticipantKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_calls_v1_events_proto_enumTypes[3].Descriptor()
+	return file_calls_v1_events_proto_enumTypes[4].Descriptor()
 }
 
 func (ParticipantKind) Type() protoreflect.EnumType {
-	return &file_calls_v1_events_proto_enumTypes[3]
+	return &file_calls_v1_events_proto_enumTypes[4]
 }
 
 func (x ParticipantKind) Number() protoreflect.EnumNumber {
@@ -218,7 +273,7 @@ func (x ParticipantKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ParticipantKind.Descriptor instead.
 func (ParticipantKind) EnumDescriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{3}
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{4}
 }
 
 type Provider int32
@@ -251,11 +306,11 @@ func (x Provider) String() string {
 }
 
 func (Provider) Descriptor() protoreflect.EnumDescriptor {
-	return file_calls_v1_events_proto_enumTypes[4].Descriptor()
+	return file_calls_v1_events_proto_enumTypes[5].Descriptor()
 }
 
 func (Provider) Type() protoreflect.EnumType {
-	return &file_calls_v1_events_proto_enumTypes[4]
+	return &file_calls_v1_events_proto_enumTypes[5]
 }
 
 func (x Provider) Number() protoreflect.EnumNumber {
@@ -264,7 +319,7 @@ func (x Provider) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Provider.Descriptor instead.
 func (Provider) EnumDescriptor() ([]byte, []int) {
-	return file_calls_v1_events_proto_rawDescGZIP(), []int{4}
+	return file_calls_v1_events_proto_rawDescGZIP(), []int{5}
 }
 
 type CallEvent struct {
@@ -592,6 +647,7 @@ func (x *CallAnswered) GetBy() AnsweredBy {
 type CallEnded struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	By            EndedBy                `protobuf:"varint,1,opt,name=by,proto3,enum=calls.v1.EndedBy" json:"by,omitempty"`
+	Reason        EndedReason            `protobuf:"varint,2,opt,name=reason,proto3,enum=calls.v1.EndedReason" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -631,6 +687,13 @@ func (x *CallEnded) GetBy() EndedBy {
 		return x.By
 	}
 	return EndedBy_ENDED_BY_UNSPECIFIED
+}
+
+func (x *CallEnded) GetReason() EndedReason {
+	if x != nil {
+		return x.Reason
+	}
+	return EndedReason_ENDED_REASON_UNSPECIFIED
 }
 
 type ParticipantJoined struct {
@@ -942,9 +1005,10 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x0e\n" +
 	"\x02to\x18\x03 \x01(\tR\x02to\"4\n" +
 	"\fCallAnswered\x12$\n" +
-	"\x02by\x18\x02 \x01(\x0e2\x14.calls.v1.AnsweredByR\x02by\".\n" +
+	"\x02by\x18\x02 \x01(\x0e2\x14.calls.v1.AnsweredByR\x02by\"]\n" +
 	"\tCallEnded\x12!\n" +
-	"\x02by\x18\x01 \x01(\x0e2\x11.calls.v1.EndedByR\x02by\"i\n" +
+	"\x02by\x18\x01 \x01(\x0e2\x11.calls.v1.EndedByR\x02by\x12-\n" +
+	"\x06reason\x18\x02 \x01(\x0e2\x15.calls.v1.EndedReasonR\x06reason\"i\n" +
 	"\x11ParticipantJoined\x12%\n" +
 	"\x0eparticipant_id\x18\x01 \x01(\tR\rparticipantId\x12-\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x19.calls.v1.ParticipantKindR\x04kind\"g\n" +
@@ -973,7 +1037,13 @@ const file_calls_v1_events_proto_rawDesc = "" +
 	"\x14ENDED_BY_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eENDED_BY_AGENT\x10\x01\x12\x10\n" +
 	"\fENDED_BY_SIP\x10\x02\x12\x15\n" +
-	"\x11ENDED_BY_PLATFORM\x10\x03*i\n" +
+	"\x11ENDED_BY_PLATFORM\x10\x03*\x93\x01\n" +
+	"\vEndedReason\x12\x1c\n" +
+	"\x18ENDED_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14ENDED_REASON_HANG_UP\x10\x01\x12\x15\n" +
+	"\x11ENDED_REASON_BUSY\x10\x02\x12\x1a\n" +
+	"\x16ENDED_REASON_NO_ANSWER\x10\x03\x12\x19\n" +
+	"\x15ENDED_REASON_DECLINED\x10\x04*i\n" +
 	"\x0fParticipantKind\x12 \n" +
 	"\x1cPARTICIPANT_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16PARTICIPANT_KIND_AGENT\x10\x01\x12\x18\n" +
@@ -995,47 +1065,49 @@ func file_calls_v1_events_proto_rawDescGZIP() []byte {
 	return file_calls_v1_events_proto_rawDescData
 }
 
-var file_calls_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_calls_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_calls_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_calls_v1_events_proto_goTypes = []any{
 	(Direction)(0),                // 0: calls.v1.Direction
 	(AnsweredBy)(0),               // 1: calls.v1.AnsweredBy
 	(EndedBy)(0),                  // 2: calls.v1.EndedBy
-	(ParticipantKind)(0),          // 3: calls.v1.ParticipantKind
-	(Provider)(0),                 // 4: calls.v1.Provider
-	(*CallEvent)(nil),             // 5: calls.v1.CallEvent
-	(*CallStarted)(nil),           // 6: calls.v1.CallStarted
-	(*CallAnswered)(nil),          // 7: calls.v1.CallAnswered
-	(*CallEnded)(nil),             // 8: calls.v1.CallEnded
-	(*ParticipantJoined)(nil),     // 9: calls.v1.ParticipantJoined
-	(*ParticipantLeft)(nil),       // 10: calls.v1.ParticipantLeft
-	(*DtmfSent)(nil),              // 11: calls.v1.DtmfSent
-	(*DtmfReceived)(nil),          // 12: calls.v1.DtmfReceived
-	(*AgentSaid)(nil),             // 13: calls.v1.AgentSaid
-	(*AgentHeard)(nil),            // 14: calls.v1.AgentHeard
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(EndedReason)(0),              // 3: calls.v1.EndedReason
+	(ParticipantKind)(0),          // 4: calls.v1.ParticipantKind
+	(Provider)(0),                 // 5: calls.v1.Provider
+	(*CallEvent)(nil),             // 6: calls.v1.CallEvent
+	(*CallStarted)(nil),           // 7: calls.v1.CallStarted
+	(*CallAnswered)(nil),          // 8: calls.v1.CallAnswered
+	(*CallEnded)(nil),             // 9: calls.v1.CallEnded
+	(*ParticipantJoined)(nil),     // 10: calls.v1.ParticipantJoined
+	(*ParticipantLeft)(nil),       // 11: calls.v1.ParticipantLeft
+	(*DtmfSent)(nil),              // 12: calls.v1.DtmfSent
+	(*DtmfReceived)(nil),          // 13: calls.v1.DtmfReceived
+	(*AgentSaid)(nil),             // 14: calls.v1.AgentSaid
+	(*AgentHeard)(nil),            // 15: calls.v1.AgentHeard
+	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
 }
 var file_calls_v1_events_proto_depIdxs = []int32{
-	15, // 0: calls.v1.CallEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	6,  // 1: calls.v1.CallEvent.call_started:type_name -> calls.v1.CallStarted
-	7,  // 2: calls.v1.CallEvent.call_answered:type_name -> calls.v1.CallAnswered
-	8,  // 3: calls.v1.CallEvent.call_ended:type_name -> calls.v1.CallEnded
-	9,  // 4: calls.v1.CallEvent.participant_joined:type_name -> calls.v1.ParticipantJoined
-	10, // 5: calls.v1.CallEvent.participant_left:type_name -> calls.v1.ParticipantLeft
-	11, // 6: calls.v1.CallEvent.dtmf_sent:type_name -> calls.v1.DtmfSent
-	12, // 7: calls.v1.CallEvent.dtmf_received:type_name -> calls.v1.DtmfReceived
-	13, // 8: calls.v1.CallEvent.agent_said:type_name -> calls.v1.AgentSaid
-	14, // 9: calls.v1.CallEvent.agent_heard:type_name -> calls.v1.AgentHeard
+	16, // 0: calls.v1.CallEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	7,  // 1: calls.v1.CallEvent.call_started:type_name -> calls.v1.CallStarted
+	8,  // 2: calls.v1.CallEvent.call_answered:type_name -> calls.v1.CallAnswered
+	9,  // 3: calls.v1.CallEvent.call_ended:type_name -> calls.v1.CallEnded
+	10, // 4: calls.v1.CallEvent.participant_joined:type_name -> calls.v1.ParticipantJoined
+	11, // 5: calls.v1.CallEvent.participant_left:type_name -> calls.v1.ParticipantLeft
+	12, // 6: calls.v1.CallEvent.dtmf_sent:type_name -> calls.v1.DtmfSent
+	13, // 7: calls.v1.CallEvent.dtmf_received:type_name -> calls.v1.DtmfReceived
+	14, // 8: calls.v1.CallEvent.agent_said:type_name -> calls.v1.AgentSaid
+	15, // 9: calls.v1.CallEvent.agent_heard:type_name -> calls.v1.AgentHeard
 	0,  // 10: calls.v1.CallStarted.direction:type_name -> calls.v1.Direction
 	1,  // 11: calls.v1.CallAnswered.by:type_name -> calls.v1.AnsweredBy
 	2,  // 12: calls.v1.CallEnded.by:type_name -> calls.v1.EndedBy
-	3,  // 13: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
-	3,  // 14: calls.v1.ParticipantLeft.kind:type_name -> calls.v1.ParticipantKind
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	3,  // 13: calls.v1.CallEnded.reason:type_name -> calls.v1.EndedReason
+	4,  // 14: calls.v1.ParticipantJoined.kind:type_name -> calls.v1.ParticipantKind
+	4,  // 15: calls.v1.ParticipantLeft.kind:type_name -> calls.v1.ParticipantKind
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_calls_v1_events_proto_init() }
@@ -1059,7 +1131,7 @@ func file_calls_v1_events_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calls_v1_events_proto_rawDesc), len(file_calls_v1_events_proto_rawDesc)),
-			NumEnums:      5,
+			NumEnums:      6,
 			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
