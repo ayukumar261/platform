@@ -2,10 +2,11 @@
 **/.turbo
 **/dist
 **/build
+**/__pycache__
 .git
 .github
-.env
-.env.*
+**/.env
+**/.env.*
 deploy
 *.md
 **/.DS_Store
