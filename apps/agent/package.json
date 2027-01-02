@@ -1,0 +1,11 @@
+{
+  "name": "agent",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "poetry run python src/main.py",
+    "lint": "poetry run ruff check src",
+    "test": "poetry run pytest",
+    "format": "poetry run ruff format src"
+  }
+}
